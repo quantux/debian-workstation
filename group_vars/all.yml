@@ -1,0 +1,26 @@
+---
+# Repositório restic e tag usada pelo restore/backup.
+kubuntu_restic_repo: /mnt/restic/restic_notebook_repo
+kubuntu_restic_tag: mths
+
+# Caminho do compose com os containers do dia a dia.
+kubuntu_docker_compose: "{{ kubuntu_home }}/.custom/docker-apps/docker-compose.yml"
+kubuntu_docker_services:
+  - stirling-pdf
+  - ollama
+
+# Documentos pessoais usados por etapas específicas.
+kubuntu_caddy_cert: "{{ kubuntu_home }}/Dropbox/Áreas/Família/Matheus/Tecnologia/Certificados Digitais/Certificado Notesnook Caddy.crt"
+
+# Reprocessar downloads/instaladores mesmo que a versão atual exista.
+kubuntu_force: false
+
+# RustDesk: release oficial pinada (não há repositório APT oficial).
+kubuntu_rustdesk_version: "1.5.1"
+kubuntu_rustdesk_sha256: "b5d682ad90cb7571ecbdbf26eef58d3c4514e726a74ef6d08ce3f0b114ef0bd9"
+
+# Rede: faixa da LAN principal liberada para o Direct IP do RustDesk.
+kubuntu_rustdesk_lan: 192.168.1.0/24
+
+# Backup interativo: use -e kubuntu_backup_yes=true para não perguntar.
+kubuntu_backup_yes: false

@@ -1,0 +1,29 @@
+---
+# Etapa 10 - Visual Studio Code a partir do repositório da Microsoft.
+- name: Baixar a chave da Microsoft
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /tmp/packages.microsoft.asc
+    mode: "0644"
+
+- name: Converter a chave para o keyring do apt
+  ansible.builtin.command:
+    cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/packages.microsoft.gpg /tmp/packages.microsoft.asc
+    creates: /usr/share/keyrings/packages.microsoft.gpg
+
+- name: Adicionar o repositório do VS Code
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/vscode.list
+    mode: "0644"
+    content: |
+      deb [arch=amd64 signed-by=/usr/share/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main
+
+- name: Atualizar o índice do apt
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Instalar o VS Code
+  ansible.builtin.apt:
+    name: code
+    state: present

@@ -48,6 +48,7 @@ dkms
 gnome-system-tools
 hardinfo
 7zip
+unzip
 unrar
 rar
 qpdf

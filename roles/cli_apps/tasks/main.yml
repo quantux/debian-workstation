@@ -1,0 +1,35 @@
+---
+# Etapa 17 - TeamViewer e oh-my-posh.
+- name: Verificar se o TeamViewer já está instalado
+  ansible.builtin.stat:
+    path: /usr/bin/teamviewer
+  register: kubuntu_teamviewer_installed
+
+- name: Baixar o TeamViewer
+  ansible.builtin.get_url:
+    url: https://download.teamviewer.com/download/linux/teamviewer_amd64.deb
+    dest: /tmp/teamviewer.deb
+    mode: "0644"
+  when: kubuntu_force | bool or not kubuntu_teamviewer_installed.stat.exists
+
+- name: Instalar o TeamViewer
+  ansible.builtin.apt:
+    deb: /tmp/teamviewer.deb
+  when: kubuntu_force | bool or not kubuntu_teamviewer_installed.stat.exists
+
+- name: Corrigir dependências do TeamViewer
+  ansible.builtin.command: apt-get install -fy
+  changed_when: false
+  when: kubuntu_force | bool or not kubuntu_teamviewer_installed.stat.exists
+
+- name: Verificar se o oh-my-posh já está instalado
+  ansible.builtin.stat:
+    path: /usr/local/bin/oh-my-posh
+  register: kubuntu_ohmyposh_installed
+
+- name: Instalar o oh-my-posh
+  ansible.builtin.get_url:
+    url: https://github.com/JanDeDobbeleer/oh-my-posh/releases/latest/download/posh-linux-amd64
+    dest: /usr/local/bin/oh-my-posh
+    mode: "0755"
+  when: kubuntu_force | bool or not kubuntu_ohmyposh_installed.stat.exists

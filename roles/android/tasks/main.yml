@@ -1,0 +1,7 @@
+---
+# Etapas 12 e 13 - Android Studio em /opt e Android SDK em ~/Android/Sdk.
+- name: Instalar o Android Studio
+  ansible.builtin.include_tasks: studio.yml
+
+- name: Instalar o Android SDK
+  ansible.builtin.include_tasks: sdk.yml

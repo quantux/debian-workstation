@@ -1,0 +1,82 @@
+---
+# Etapa 16 - Google Antigravity IDE e CLI.
+- name: Buscar a página de download do Antigravity
+  ansible.builtin.shell: |
+    set -e
+    html="$(curl -fsSL -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' https://antigravity.google/download 2>/dev/null | tr -d '\0' || true)"
+    ide="$(printf '%s' "$html" | tr '"' '\n' | grep -E '^https://edgedl\.me\.gvt1\.com/edgedl/release2/.*Antigravity%20IDE\.tar\.gz$' | grep 'linux-x64' | head -1 || true)"
+    if [ -z "$ide" ]; then
+      ide="https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.1.1-6123990880747520/linux-x64/Antigravity%20IDE.tar.gz"
+    fi
+    cli="$(printf '%s' "$html" | tr '"' '\n' | grep -E '^https://antigravity\.google/cli/install\.sh$' | head -1 || true)"
+    [ -n "$cli" ] || cli="https://antigravity.google/cli/install.sh"
+    printf '%s\n%s\n' "$ide" "$cli"
+  args:
+    executable: /bin/bash
+  register: kubuntu_antigravity_urls
+  changed_when: false
+
+- name: Baixar o Antigravity IDE
+  ansible.builtin.get_url:
+    url: "{{ kubuntu_antigravity_urls.stdout_lines[0] }}"
+    dest: /tmp/antigravity-ide.tar.gz
+    mode: "0644"
+
+- name: Preparar a extração do Antigravity IDE
+  ansible.builtin.file:
+    path: /tmp/antigravity-ide-extracted
+    state: absent
+
+- name: Criar o diretório de extração do Antigravity IDE
+  ansible.builtin.file:
+    path: /tmp/antigravity-ide-extracted
+    state: directory
+    mode: "0755"
+
+- name: Extrair o Antigravity IDE
+  ansible.builtin.unarchive:
+    src: /tmp/antigravity-ide.tar.gz
+    dest: /tmp/antigravity-ide-extracted
+    remote_src: true
+
+- name: Localizar o diretório extraído do Antigravity IDE
+  ansible.builtin.shell: |
+    find /tmp/antigravity-ide-extracted -maxdepth 1 -type d -name 'Antigravity IDE*' | head -1
+  args:
+    executable: /bin/bash
+  register: kubuntu_antigravity_dir
+  changed_when: false
+
+- name: Falhar se o diretório extraído não foi encontrado
+  ansible.builtin.fail:
+    msg: "Falha ao encontrar o diretório extraído do Antigravity IDE."
+  when: kubuntu_antigravity_dir.stdout | trim | length == 0
+
+- name: Publicar o Antigravity IDE em /opt
+  ansible.builtin.shell: |
+    set -e
+    mkdir -p "/opt/Antigravity IDE"
+    cp -a "{{ kubuntu_antigravity_dir.stdout | trim }}"/. "/opt/Antigravity IDE/"
+    chmod -R a+rX "/opt/Antigravity IDE"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Limpar os temporários do Antigravity IDE
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/antigravity-ide.tar.gz
+    - /tmp/antigravity-ide-extracted
+
+- name: Instalar a CLI do Antigravity
+  ansible.builtin.shell: |
+    curl -fsSL '{{ kubuntu_antigravity_urls.stdout_lines[1] }}' | bash
+  args:
+    executable: /bin/bash
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+  changed_when: false
+  failed_when: false

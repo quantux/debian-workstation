@@ -1,0 +1,6 @@
+---
+- name: Recarregar as regras udev
+  ansible.builtin.command: udevadm control --reload-rules
+
+- name: Disparar os eventos udev
+  ansible.builtin.command: udevadm trigger

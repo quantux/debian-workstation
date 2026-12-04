@@ -1,0 +1,44 @@
+---
+# Etapa 11 - Neovim em /opt/nvim, com symlink em /usr/local/bin.
+- name: Verificar se o nvim já está instalado
+  ansible.builtin.stat:
+    path: /opt/nvim/bin/nvim
+  register: kubuntu_nvim_installed
+
+- name: Baixar o tarball mais recente do Neovim
+  ansible.builtin.get_url:
+    url: https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+    dest: /tmp/nvim-linux-x86_64.tar.gz
+    mode: "0644"
+  when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
+
+- name: Recriar o diretório /opt/nvim
+  ansible.builtin.file:
+    path: /opt/nvim
+    state: absent
+  when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
+
+- name: Extrair o Neovim em /opt/nvim
+  ansible.builtin.unarchive:
+    src: /tmp/nvim-linux-x86_64.tar.gz
+    dest: /opt/nvim
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+    creates: /opt/nvim/bin/nvim
+  when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
+
+- name: Garantir leitura/execução para todos
+  ansible.builtin.file:
+    path: /opt/nvim
+    state: directory
+    mode: "a+rX"
+    recurse: true
+  when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
+
+- name: Criar o symlink do nvim
+  ansible.builtin.file:
+    src: /opt/nvim/bin/nvim
+    dest: /usr/local/bin/nvim
+    state: link
+    force: true

@@ -1,0 +1,110 @@
+---
+# Etapa 09 - Flathub e apps Flatpak na instalação --user do usuário real.
+- name: Garantir o pacote flatpak
+  ansible.builtin.apt:
+    name: flatpak
+    state: present
+
+- name: Adicionar o repositório flathub na instalação do usuário
+  ansible.builtin.command:
+    argv:
+      - flatpak
+      - --user
+      - remote-add
+      - --if-not-exists
+      - flathub
+      - https://dl.flathub.org/repo/flathub.flatpakrepo
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  register: kubuntu_flathub
+  changed_when: "'already exists' not in (kubuntu_flathub.stdout ~ kubuntu_flathub.stderr)"
+
+- name: Ler a lista de apps flatpak
+  ansible.builtin.set_fact:
+    kubuntu_flatpak_apps: >-
+      {{ lookup('file', playbook_dir + '/pacotes_flatpak.txt').splitlines()
+         | map('trim') | reject('equalto', '') | reject('match', '^#') | list }}
+
+- name: Instalar os apps flatpak
+  ansible.builtin.command:
+    argv:
+      - flatpak
+      - --user
+      - install
+      - -y
+      - --noninteractive
+      - flathub
+      - "{{ item }}"
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  loop: "{{ kubuntu_flatpak_apps }}"
+  register: kubuntu_flatpak_install
+  changed_when: "'already installed' not in (kubuntu_flatpak_install.stdout ~ kubuntu_flatpak_install.stderr)"
+  failed_when: false
+
+- name: Agrupar os apps flatpak que falharam
+  ansible.builtin.set_fact:
+    kubuntu_flatpak_failed: >-
+      {{ kubuntu_flatpak_install.results | selectattr('rc', 'ne', 0)
+         | map(attribute='item') | list }}
+
+- name: Falhar se algum app flatpak não foi instalado
+  ansible.builtin.fail:
+    msg: "Falha em {{ kubuntu_flatpak_failed | length }} app(s) flatpak: {{ kubuntu_flatpak_failed | join(', ') }}"
+  when: kubuntu_flatpak_failed | length > 0
+
+- name: Atualizar os apps flatpak
+  ansible.builtin.command:
+    argv: [flatpak, --user, update, -y]
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  register: kubuntu_flatpak_update
+  changed_when: >-
+    'Nothing to do' not in (kubuntu_flatpak_update.stdout ~ kubuntu_flatpak_update.stderr)
+    and 'Nada a fazer' not in (kubuntu_flatpak_update.stdout ~ kubuntu_flatpak_update.stderr)
+  failed_when: false
+
+# Sessões gráficas iniciadas pelo SDDM não leem /etc/profile.d/flatpak.sh,
+# então os apps --user ficam fora do XDG_DATA_DIRS e não aparecem no menu do
+# Plasma. O Plasma lê ~/.config/plasma-workspace/env/*.sh no login.
+- name: Criar o diretório de ambiente do Plasma
+  ansible.builtin.file:
+    path: "{{ kubuntu_home }}/.config/plasma-workspace/env"
+    state: directory
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    mode: "0755"
+
+- name: Integrar os apps Flatpak ao menu do Plasma
+  ansible.builtin.copy:
+    dest: "{{ kubuntu_home }}/.config/plasma-workspace/env/flatpak.sh"
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    mode: "0755"
+    content: |
+      # Adiciona a instalação Flatpak do usuário ao XDG_DATA_DIRS para que os apps
+      # apareçam no menu do Plasma. Necessário porque sessões gráficas iniciadas
+      # pelo SDDM não leem /etc/profile.d/flatpak.sh.
+      if [ -d "$HOME/.local/share/flatpak/exports/share" ]; then
+          case ":$XDG_DATA_DIRS:" in
+              *":$HOME/.local/share/flatpak/exports/share:"*) ;;
+              *) export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$HOME/.local/share/flatpak/exports/share" ;;
+          esac
+      fi
+
+- name: Ajustar o dono do diretório plasma-workspace
+  ansible.builtin.file:
+    path: "{{ kubuntu_home }}/.config/plasma-workspace"
+    state: directory
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    recurse: true

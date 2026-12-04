@@ -1,0 +1,36 @@
+---
+# Etapa 34 - Volume por software no headset Fuxi-H3 via Bluetooth (A2DP/AVRCP).
+- name: Criar o diretório de configuração do WirePlumber
+  ansible.builtin.file:
+    path: "{{ kubuntu_home }}/.config/wireplumber/wireplumber.conf.d"
+    state: directory
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    mode: "0755"
+
+- name: Desligar o volume por hardware (AVRCP) no Bluetooth
+  ansible.builtin.copy:
+    dest: "{{ kubuntu_home }}/.config/wireplumber/wireplumber.conf.d/52-fuxi-bt-soft-volume.conf"
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    mode: "0644"
+    content: |
+      # Fuxi-H3 (Bluetooth) - volume por software
+      #
+      # O Fuxi-H3 expõe volume por hardware (AVRCP). Enquanto há um stream tocando,
+      # o volume reportado de volta pelo PipeWire-Pulse fica defasado: o módulo KDED
+      # `audioshortcutsservice` (atalhos Fn de volume do Plasma) calcula o novo volume
+      # a partir do volume em cache do sink, então as teclas Fn param de mudar o
+      # volume (o slider do applet, que manda valor absoluto, continua funcionando).
+      #
+      # Desligar o volume por hardware força volume 100% por software, estável e
+      # linear. Mesma ideia do ajuste `api.alsa.soft-mixer` do Fuxi via USB.
+      #
+      # Ref: https://wiki.archlinux.org/title/Bluetooth_headset#Hardware_volume
+      monitor.bluez.properties = {
+        bluez5.enable-hw-volume = false
+      }
+
+- name: Avisar quando a configuração passa a valer
+  ansible.builtin.debug:
+    msg: "ℹ️  Vale na próxima conexão/reinício do WirePlumber."

@@ -1,0 +1,48 @@
+---
+# Etapa 31 - IPv6 automático (SLAAC/DHCPv6) nas conexões Ethernet/Wi-Fi.
+# Ajusta todas as conexões do NetworkManager por UUID (há nomes duplicados).
+# O Tailscale mantém o IPv6 interno fd7a:... separado.
+- name: Verificar se o nmcli está disponível
+  ansible.builtin.command: command -v nmcli
+  register: kubuntu_nmcli
+  changed_when: false
+  failed_when: false
+
+- name: Ajustar as conexões Ethernet/Wi-Fi para IPv6 automático
+  ansible.builtin.shell: |
+    set -u
+    changed=0
+    while IFS=: read -r uuid type; do
+      case "$type" in
+        802-11-wireless|802-3-ethernet) ;;
+        *) continue ;;
+      esac
+      if [ "$(nmcli -g ipv6.method connection show "$uuid" 2>/dev/null)" != "auto" ]; then
+        nmcli connection modify "$uuid" ipv6.method auto
+        echo "✔ IPv6 automático em $type ($uuid)"
+        changed=1
+      fi
+    done < <(nmcli -t -f UUID,TYPE connection show)
+    echo "changed=$changed"
+  args:
+    executable: /bin/bash
+  register: kubuntu_ipv6_auto
+  changed_when: "'changed=1' in kubuntu_ipv6_auto.stdout"
+  when: kubuntu_nmcli.rc == 0
+
+- name: Mostrar as conexões alteradas
+  ansible.builtin.debug:
+    msg: "{{ kubuntu_ipv6_auto.stdout_lines | default([]) | reject('match', '^changed=') | list }}"
+  when: kubuntu_nmcli.rc == 0
+
+- name: Avisar sobre o IPv6 automático
+  ansible.builtin.debug:
+    msg: >-
+      ℹ️  Vale no próximo reconnect/boot. O gateway precisa estar em modo 3
+      (IPv4+IPv6).
+  when: kubuntu_nmcli.rc == 0
+
+- name: Avisar quando o nmcli não está disponível
+  ansible.builtin.debug:
+    msg: "⚠️  nmcli não encontrado; IPv6 automático não ajustado."
+  when: kubuntu_nmcli.rc != 0

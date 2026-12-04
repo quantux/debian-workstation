@@ -1,0 +1,63 @@
+---
+# Etapa 28 - Corrige o volume de hardware do headset USB Fuxi-H3.
+- name: Instalar o script de correção do volume do Fuxi-H3
+  ansible.builtin.copy:
+    dest: /usr/local/bin/fuxi-volume-fix.sh
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Garante que o controle ALSA 'PCM' (volume do chip) do dongle Fuxi-H3 fique em
+      # 100%. O PipeWire controla o volume por software e NÃO mexe nesse controle; se
+      # o dongle inicializar com ele em 0%, o som fica mudo mesmo com o sistema em
+      # 100%. O amixer não aceita o nome da placa em -c (só o número), então
+      # descobrimos o índice do card pelo id no /proc/asound/cards.
+
+      command -v amixer >/dev/null 2>&1 || exit 0
+
+      CARD=""
+      i=0
+      while [ "$i" -lt 12 ]; do
+          CARD="$(awk '/\[FuxiH3/{print $1; exit}' /proc/asound/cards 2>/dev/null)"
+          if [ -n "$CARD" ] && amixer -c "$CARD" sget 'PCM',0 >/dev/null 2>&1; then
+              amixer -c "$CARD" sset 'PCM',0 100% unmute >/dev/null 2>&1
+              amixer -c "$CARD" sset 'PCM',1 100% unmute >/dev/null 2>&1
+              logger -t fuxi-volume-fix "volume do Fuxi-H3 (PCM) ajustado para 100%" 2>/dev/null || true
+              exit 0
+          fi
+          i=$((i + 1))
+          sleep 0.5
+      done
+      exit 0
+
+- name: Instalar a regra udev do Fuxi-H3
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/70-fuxi-headset-volume.rules
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Dispara o ajuste do volume de hardware do headset USB Fuxi-H3 (040b:0897)
+      # sempre que ele é reconhecido, inclusive no boot. O PipeWire controla o volume
+      # por software e não mexe no controle ALSA 'PCM'; se o dongle inicializar com
+      # ele em 0%, o som fica mudo mesmo com o volume do sistema em 100%.
+      #
+      # systemd-run --no-block evita bloquear o processamento de eventos do udev.
+      # KERNEL=="card*" restringe ao dispositivo principal do card (evita disparar
+      # também para controlC*/pcmC* do mesmo card, que gerariam execuções repetidas).
+      ACTION=="add", SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="040b", ATTRS{idProduct}=="0897", RUN+="/usr/bin/systemd-run --no-block --collect /usr/local/bin/fuxi-volume-fix.sh"
+  notify: Reload udev
+
+- name: Recarregar as regras udev
+  ansible.builtin.command: udevadm control --reload-rules
+  changed_when: false
+
+- name: Aplicar o ajuste agora, se o dongle estiver presente
+  ansible.builtin.command: /usr/local/bin/fuxi-volume-fix.sh
+  changed_when: false
+  failed_when: false
+
+- name: Avisar sobre a aplicação automática
+  ansible.builtin.debug:
+    msg: "ℹ️  O ajuste é aplicado automaticamente sempre que o dongle for reconectado."

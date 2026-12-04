@@ -1,0 +1,5 @@
+---
+- name: Reiniciar o sshd
+  ansible.builtin.systemd:
+    name: ssh.service
+    state: restarted

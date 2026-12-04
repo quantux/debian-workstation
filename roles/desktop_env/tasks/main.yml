@@ -1,0 +1,21 @@
+---
+# Etapa 18 - Configurações do ambiente desktop.
+- name: Definir o qBittorrent como app padrão de links magnet
+  ansible.builtin.command:
+    argv:
+      - xdg-mime
+      - default
+      - org.qbittorrent.qBittorrent.desktop
+      - x-scheme-handler/magnet
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  changed_when: false
+
+- name: Permitir jogos em tela cheia
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS='
+    line: "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0"

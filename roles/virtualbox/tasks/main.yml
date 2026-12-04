@@ -1,0 +1,59 @@
+---
+# Etapa 15 - VirtualBox pelo repositório oficial da Oracle e fallback para o
+# pacote da distro quando o codename ainda não tem repositório.
+- name: Baixar a chave da Oracle
+  ansible.builtin.get_url:
+    url: https://www.virtualbox.org/download/oracle_vbox_2016.asc
+    dest: /tmp/oracle_vbox_2016.asc
+    mode: "0644"
+
+- name: Converter a chave da Oracle para o keyring do apt
+  ansible.builtin.command:
+    cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/oracle-virtualbox-2016.gpg /tmp/oracle_vbox_2016.asc
+    creates: /usr/share/keyrings/oracle-virtualbox-2016.gpg
+
+- name: Adicionar o repositório oficial do VirtualBox (quando há codename)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/virtualbox.list
+    mode: "0644"
+    content: |
+      deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox-2016.gpg] https://download.virtualbox.org/virtualbox/debian {{ kubuntu_codename }} contrib
+  when: kubuntu_codename | length > 0
+
+# O repositório da Oracle pode ainda não ter pacotes para codenames recentes;
+# um erro aqui não deve derrubar a etapa.
+- name: Atualizar o índice do apt (tolerando repositório Oracle ausente)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+  ignore_errors: true
+  when: kubuntu_codename | length > 0
+
+- name: Escolher o pacote do VirtualBox
+  ansible.builtin.shell: |
+    set -u
+    pkg=""
+    if [ -n "{{ kubuntu_codename }}" ]; then
+      latest="$(curl -fsSL https://download.virtualbox.org/virtualbox/LATEST.TXT 2>/dev/null | cut -d. -f1-2 || true)"
+      [ -n "$latest" ] && pkg="virtualbox-$latest"
+      if [ -z "$pkg" ] || ! apt-cache show "$pkg" >/dev/null 2>&1; then
+        pkg="$(apt-cache search --names-only '^virtualbox-[0-9]' | awk '{print $1}' | sort -V | tail -1 || true)"
+      fi
+    fi
+    if [ -z "$pkg" ] || ! apt-cache show "$pkg" >/dev/null 2>&1; then
+      pkg="virtualbox"
+    fi
+    printf '%s\n' "$pkg"
+  args:
+    executable: /bin/bash
+  register: kubuntu_vbox_pkg
+  changed_when: false
+
+- name: Avisar qual pacote do VirtualBox será usado
+  ansible.builtin.debug:
+    msg: "VirtualBox: {{ kubuntu_vbox_pkg.stdout | trim }}"
+
+- name: Instalar o VirtualBox
+  ansible.builtin.apt:
+    name: "{{ kubuntu_vbox_pkg.stdout | trim }}"
+    state: present

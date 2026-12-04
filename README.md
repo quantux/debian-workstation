@@ -1,172 +1,210 @@
 # kubuntu-postinstall
 
-Scripts de backup e restauração pós-instalação do **Kubuntu (KDE Plasma)**.
+Restauração pós-instalação do **Kubuntu (KDE Plasma)** em **Ansible**.
 
-> Originalmente escrito para Linux Mint Cinnamon. Esta versão foi adaptada para
-> o Kubuntu: mirrors do Mint, `dconf`/Cinnamon, `mintupdate`/spices, a
-> atualização automática via systemd e o wallpaper via `gsettings` foram
-> removidos ou substituídos pelos equivalentes do KDE/Ubuntu.
->
-> A etapa 00 (opcional) remove **todo** o snap (apps, daemons e diretórios) e
-> bloqueia a reinstalação do `snapd`. Os apps que eram snap (Firefox,
-> Thunderbird, Krita, Element) são repostos via Flatpak na etapa 09; o ffmpeg
-> continua vindo por apt.
+> Originalmente scripts Bash (`recover.sh` + `steps/`) para Linux Mint, depois
+> adaptados ao Kubuntu. A restauração foi convertida para playbooks/roles
+> Ansible, preservando o comportamento de cada etapa. O backup continua
+> disponível nos scripts (`backup.sh`) e também em `backup.yml`.
+
+## Requisitos
+
+- Kubuntu com `sudo` e Python 3.
+- Ansible (`ansible-core`), versão 2.16 ou superior:
+  ```bash
+  sudo apt-get install -y ansible git
+  ```
+- Repositório restic montado/disponível **somente** se for restaurar o backup.
 
 ## Estrutura
 
-- `recover.sh` — orquestrador da restauração pós-instalação
-- `backup.sh` — backup do sistema (restic + docker + wallpaper do Plasma)
-- `remember_backup.sh` — lembrete mensal de backup
-- `steps/` — etapas modulares da restauração (`XX_nome.sh`)
-- `lib/common.sh` — helpers compartilhados e infraestrutura de idempotência
-- `pacotes_apt.txt` — lista de pacotes apt (validada para o Kubuntu)
-- `pacotes_flatpak.txt` — lista de pacotes flatpak
-- `ignore-files` — regras de exclusão do restic
-
-## Restaurar
-
-1. Instalar:
-   - `sudo apt-get install -y git`
-   - O `restic` é instalado automaticamente pelo próprio script quando o
-     repositório existe (apenas `apt update` + pacote `restic`, antes de
-     qualquer outra coisa).
-2. (Opcional) Montar/disponibilizar o repositório do restic em
-   `/mnt/restic/restic_notebook_repo`. Se os dados já tiverem sido copiados
-   manualmente para a home, não é necessário.
-3. Executar `sudo ./recover.sh`.
-
-A verificação do repositório acontece **no início do `recover.sh`**, antes de
-qualquer etapa (e antes de perguntar sobre progresso anterior):
-
-- Se o diretório do repositório **existir**, o script roda **somente**
-  `apt-get update` e instala **somente** o pacote `restic`, pede a senha do
-  repositório **uma única vez**, mostra os snapshots e pergunta se quer
-  restaurar. Respondendo `y`, a restauração é feita imediatamente, **antes de
-  instalar qualquer outro pacote**; se falhar, o recover é **abortado**.
-- Se o diretório **não existir**, pergunta "Quer recuperar seus dados a partir
-  do repositório restic?". Respondendo `y`, o script **aborta imediatamente**
-  com instruções para montar/disponibilizar o repositório; respondendo `n`,
-  segue sem restaurar.
-
-Não é exigido que o repositório seja um ponto de montagem — basta a pasta
-existir (útil para testes com uma cópia local).
-
-A etapa 01 não pergunta mais nada: ela apenas executa a decisão tomada no início
-do script (e revalida a existência do diretório antes de chamar o restic).
-
-> **Senha do restic:** ela é pedida uma única vez no início e exportada em
-> `RESTIC_PASSWORD` para o `snapshots` e para o `restore`. Se preferir, defina
-> `RESTIC_PASSWORD`, `RESTIC_PASSWORD_FILE` ou `RESTIC_PASSWORD_COMMAND` antes
-> de rodar o script. Sem terminal e sem senha configurada, ele avisa e pula a
-> restauração em vez de falhar com `unable to read password`.
-
-### Ajustando o caminho do repositório
-
-O caminho padrão é `/mnt/restic/restic_notebook_repo` e pode ser sobrescrito
-pela variável de ambiente `RESTIC_REPO`:
-
-```bash
-sudo RESTIC_REPO=/outro/caminho ./recover.sh
+```text
+ansible.cfg              configuração (inventário local, become)
+inventory/local.yml      alvo localhost
+group_vars/all.yml       variáveis (restic, compose, RustDesk, LAN)
+site.yml                 restauração pós-instalação (equivale ao recover.sh)
+backup.yml               backup restic em Ansible (equivale ao backup.sh)
+roles/                   uma role por área/etapa
+pacotes_apt.txt          lista de pacotes apt
+pacotes_flatpak.txt      lista de apps Flatpak
+ignore-files             exclusões do restic
+backup.sh                backup restic em Bash (mantido)
+remember_backup.sh       lembrete mensal de backup (mantido)
+backup_control_file      controle do lembrete mensal
 ```
 
-## Idempotência
+## Uso
 
-Cada etapa em `steps/` só roda uma vez: ao concluir com sucesso, um marcador é
-criado em `~/.postinstall/steps/`. Em execuções seguintes, as etapas concluídas
-são puladas, então o script pode ser reexecutado com segurança.
+A partir de `~/workspace/kubuntu-postinstall`:
 
-Ao iniciar, se o script detectar progresso de um recover anterior, ele lista as
-etapas já concluídas e pergunta se você quer **rodar tudo de novo** (apagando o
-progresso) ou **continuar de onde parou**.
+```bash
+# Restauração completa (pergunta sobre o restore restic)
+ansible-playbook site.yml -K
 
-| Comando                  | Efeito                                        |
-| ------------------------ | --------------------------------------------- |
-| `sudo ./recover.sh`      | Pergunta se recomeça do zero ou continua      |
-| `./recover.sh --status`  | Lista as etapas já concluídas                 |
+# Rodar apenas um grupo de tarefas
+ansible-playbook site.yml -K --tags docker
+ansible-playbook site.yml -K --tags docker,rustdesk
 
-O log de execução fica em `~/.postinstall/recover.log`.
+# Ver as tags e tarefas disponíveis
+ansible-playbook site.yml --list-tags
+ansible-playbook site.yml --list-tasks
 
-### Logs detalhados (troubleshooting)
+# Simular sem alterar o sistema
+ansible-playbook site.yml -K --check
+```
 
-Além do resumo em `recover.log`, cada execução cria um diretório em
-`~/.postinstall/logs/AAAAMMDD-HHMMSS-PID/` (com o atalho
-`~/.postinstall/logs/latest` apontando para o mais recente) contendo:
+> **Por que `-K`?** O playbook usa `become: true` para administrar o sistema.
+> `-K` pede a senha do sudo. Alternativamente, rode como root
+> (`sudo ansible-playbook site.yml`); nesse caso o usuário humano é descoberto
+> pelo primeiro `/home/*` com UID >= 1000.
 
-| Arquivo               | Conteúdo                                                        |
-| --------------------- | --------------------------------------------------------------- |
-| `environment.log`     | contexto do sistema: data, host, kernel, distro, disco, memória |
-| `<etapa>.log`         | saída completa (stdout+stderr) da etapa, com cabeçalho, início, fim, status de saída e duração |
-| `00-restic-install.log` / `00-restic-snapshots.log` | saída das operações do restic feitas antes das etapas |
+Para pular as perguntas em automação, já que `vars_prompt` não aceita resposta
+por pipe:
 
-O log resumido registra início/fim de cada etapa, duração, status e o caminho
-do log detalhado correspondente. Quando uma etapa falha, as últimas 20 linhas
-do log dela são mostradas no terminal e o caminho completo é impresso no
-resumo final — basta abrir o `<etapa>.log` para ver tudo o que aconteceu.
+```bash
+ansible-playbook site.yml \
+  -e kubuntu_restore_prompt=n -e kubuntu_restic_password=
+```
 
-Os logs são mantidos entre execuções (não são apagados pelo `reset_steps`),
-então dá para comparar uma execução que falhou com a tentativa seguinte.
+## Restore restic
 
-## RustDesk
+O `site.yml` pergunta, no início:
 
-O RustDesk é instalado pelo **`.deb` oficial** (não há repositório APT oficial
-do cliente em 2026-11). As etapas novas são:
+1. **Restaurar os dados do restic?** (`s/N`, padrão não);
+2. **Senha do repositório restic** (vazio = usar `RESTIC_PASSWORD_FILE` ou
+   `RESTIC_PASSWORD_COMMAND`).
 
-| Etapa | O que faz |
+Respondendo `s`, o playbook instala apenas o `restic` (apt update + pacote),
+mostra os snapshots da tag `mths` e restaura o mais recente **antes** de
+instalar qualquer outro pacote. Sem repositório ou sem senha, ele aborta com
+instruções.
+
+A senha também pode vir do ambiente, sem prompt:
+
+```bash
+RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook site.yml \
+  -e kubuntu_restore_prompt=s
+```
+
+O caminho do repositório e a tag ficam em `group_vars/all.yml`
+(`kubuntu_restic_repo`, `kubuntu_restic_tag`) e podem ser sobrescritos com
+`-e`, por exemplo:
+
+```bash
+ansible-playbook site.yml -e kubuntu_restic_repo=/outro/repo
+```
+
+## Diferenças em relação ao `recover.sh`
+
+| Antes (`recover.sh`) | Agora (`site.yml`) |
 |---|---|
-| `31_ipv6_auto.sh` | Garante IPv6 automático (SLAAC/DHCPv6) nas conexões Ethernet/Wi-Fi do NetworkManager (gateway em modo 3, IPv4+IPv6) |
-| `32_rustdesk.sh` | Baixa o `rustdesk-1.5.1-x86_64.deb` do GitHub, verifica o SHA-256 e instala; habilita o `rustdesk.service` |
-| `33_rustdesk_guard.sh` | Instala uma regra nftables que permite o Direct IP (TCP 21118) só na LAN `192.168.1.0/24`, em `tailscale0` e no loopback; bloqueia o resto |
+| Marcadores em `~/.postinstall/steps` | Idempotência dos módulos Ansible |
+| Continuava após uma etapa falhar | **Interrompe no primeiro erro**; retome com `--tags`/`--start-at-task` |
+| Logs em `~/.postinstall/logs/<run>/` | Saída do Ansible; use `ANSIBLE_LOG_PATH=/caminho/ansible.log` para gravar |
+| Pergunta “recomeçar do zero?” | Reexecutar é seguro; use `--tags` para escolher o que rodar |
+| Pergunta “reiniciar?” no final | Reinicie manualmente (`sudo reboot`) |
 
-A config do RustDesk fica em `~/.config/rustdesk` e é restaurada junto com a
-home pelo restic. Ela contém o ID, a chave e a senha permanente; o backup é
-criptografado pelo restic. O ID do host pode mudar se o `machine-id` mudar ou
-se o servidor reassinar; por isso `backup.sh` agora inclui `/etc/machine-id` e
-`/var/lib/tailscale` (estado do nó Tailscale, preserva o IP `100.x`). Se o ID
-mudar, use o fallback Direct IP na LAN/Tailscale
-(`192.168.1.3:21118` via Pi ou `100.123.8.18:21118`).
+O `--check` do Ansible permite simular a maior parte das mudanças. Tarefas de
+instalação/download e comandos interativos podem aparecer como `skipped`.
 
-Atualizações: não há repositório APT oficial; baixe o `.deb` da release oficial
-do GitHub e instale com `apt` quando quiser atualizar. O app também tem
-checagem de atualização, mas o `.deb` não é atualizado pelo `apt upgrade`.
+## Mapa das etapas antigas → roles
+
+| Etapa antiga | Role/tarefa Ansible |
+|---|---|
+| `01_restore` | `restore` |
+| `00_snap` | `snap` |
+| `02_apt_base` | `apt_base` |
+| `03_apt_packages` | `apt_packages` |
+| `04_nvidia` | `nvidia` |
+| `05_codecs` | `codecs` |
+| `06_fonts` | `fonts` |
+| `09_flatpak` | `flatpak` |
+| `10_vscode` | `vscode` |
+| `11_nvim` | `nvim` |
+| `12_android_studio` + `13_android_sdk` | `android` (`studio.yml` + `sdk.yml`) |
+| `14_scrcpy` | `scrcpy` |
+| `15_virtualbox` | `virtualbox` |
+| `16_antigravity` | `antigravity` |
+| `17_teamviewer_ohmyposh` | `cli_apps` |
+| `18_desktop_env` | `desktop_env` |
+| `19_tailscale` | `tailscale` |
+| `20_ssh` | `ssh_config` |
+| `21_docker` | `docker` |
+| `22_shell` | `shell` |
+| `23_cleanup` | `cleanup` |
+| `24_udev` | `udev` |
+| `25_network` | `network` |
+| `26_wallpaper` | `wallpaper` |
+| `27_certificado` | `certificates` |
+| `28_audio_fuxi` | `audio_fuxi` |
+| `29_gtk_theme` | `gtk_theme` |
+| `30_plasma_panels` | `plasma_panels` |
+| `31_ipv6_auto` | `ipv6` |
+| `32_rustdesk` + `33_rustdesk_guard` | `rustdesk` (`main.yml` + `guard.yml`) |
+| `34_audio_bt_soft_volume` | `audio_bt` |
 
 ## Backup
 
-Executar `sudo ./backup.sh` ou usar o lembrete mensal `./remember_backup.sh`.
+O backup continua funcionando pelo script:
 
-O snapshot inclui a home do usuário **e** arquivos de sistema que fazem parte
-da configuração do KDE/ambiente:
+```bash
+sudo ./backup.sh
+./remember_backup.sh
+```
 
-- `$USER_HOME` — inclui `~/.config` e `~/.local/share`, onde vive a maior
-  parte da configuração do Plasma/KDE;
-- `/etc/xdg` — defaults globais do KDE e autostart de sistema;
-- `/etc/sddm.conf` e `/etc/sddm.conf.d` — login/sessão/tema do SDDM;
-- `/etc/default/keyboard` — layout de teclado;
-- `/etc/environment`;
-- `/etc/machine-id` — UUID da máquina; preserva o ID do RustDesk na mesma máquina;
-- `/var/lib/tailscale` — estado/chave do nó Tailscale; preserva o IP `100.x` e o nome do nó.
+E também em Ansible:
 
-Arquivos que não existirem no sistema são ignorados silenciosamente.
+```bash
+ansible-playbook backup.yml -K
+# ou, em automação:
+RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook backup.yml \
+  -e kubuntu_restic_password=
+```
 
-### Exclusões via `.gitignore` (somente `~/workspace`)
+O `backup.yml`:
 
-Antes de chamar o restic, o script varre os projetos em `~/workspace` (filhos
-diretos e raízes de repositórios aninhados) e adiciona ao backup um
-`--exclude` para cada caminho ignorado pelo git (`git ls-files --others
---ignored --exclude-standard --directory`). Na prática, o que está no
-`.gitignore` de um projeto em `~/workspace` não vai para o snapshot.
+- verifica o repositório e o binário `restic`;
+- avisa se o `plasmashell` está aberto e sincroniza os buffers;
+- registra o wallpaper do Plasma;
+- para os containers com `docker compose down`;
+- aplica as exclusões dos `.gitignore` de `~/workspace`;
+- executa `restic backup` com as tags `mths` e `kubuntu`;
+- **sempre** sobe de novo os containers (`stirling-pdf`, `ollama`), mesmo se o
+  backup falhar.
 
-- Vale **apenas** para `~/workspace`. Repositórios em outras pastas do sistema
-  são copiados por inteiro, mesmo que tenham arquivos no `.gitignore`.
-- Cada projeto é avaliado isoladamente, com um work-tree sintético, para que
-  regras de um repositório pai (por exemplo, o repositório da própria home)
-  não vazem para dentro de `~/workspace`.
-- A varredura ocorre a cada execução: não é preciso manter lista manual.
+Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
+`/etc/sddm.conf`, `/etc/sddm.conf.d`, `/etc/default/keyboard`,
+`/etc/environment`, `/etc/machine-id` e `/var/lib/tailscale`.
 
-Como o backup roda dentro da sessão ativa, o script avisa caso o
-`plasmashell` esteja rodando e pede confirmação: decisões ainda em memória
-podem não ter sido gravadas em disco. Para um backup mais fiel, feche os
-aplicativos e, de preferência, faça logout antes de rodar.
+> O `backup.sh` mantém a pergunta interativa quando o Plasma está aberto. O
+> `backup.yml` apenas avisa (use `-e kubuntu_backup_yes=true` para silenciar).
+> Em ambos, confira o mount de `/mnt/restic` antes de rodar.
 
-O backup usa as tags `mths` e `kubuntu`. A etapa 01 restaura o snapshot mais
-recente filtrando apenas pela tag `mths`, então snapshots antigos do Mint
-continuam sendo encontrados.
+## RustDesk, IPv6 e rede
+
+- `rustdesk`: instala o `.deb` oficial pinado (versão/SHA em
+  `group_vars/all.yml`), habilita o `rustdesk.service` e restaura o dono de
+  `~/.config/rustdesk`.
+- `rustdesk`/`guard.yml`: instala a regra nftables que permite o Direct IP
+  (TCP 21118) só na LAN `192.168.1.0/24`, em `tailscale0` e no loopback.
+- `ipv6`: garante `ipv6.method=auto` nas conexões Ethernet/Wi-Fi do
+  NetworkManager (gateway Huawei em modo 3).
+- `network`: desliga o power save do Wi-Fi, o ASPM do MT7921, o bgscan e o
+  source Wi-Fi do geoclue; fixa `pcie_aspm.policy=performance` e o TLP.
+- `shell`: define o `zsh` como shell padrão.
+- `certificates`: instala o certificado do Caddy (Notesnook) na store do
+  sistema; o caminho está em `group_vars/all.yml` (`kubuntu_caddy_cert`).
+
+## Logs e diagnóstico
+
+```bash
+# log completo do playbook
+ANSIBLE_LOG_PATH=/tmp/kubuntu-ansible.log ansible-playbook site.yml -K
+
+# detalhes de uma tarefa
+ansible-playbook site.yml -K --tags docker -vvv
+```
+
+Se uma tarefa falhar, corrija o problema e rode de novo. As roles são
+idempotentes; para repetir downloads/instaladores já presentes, use
+`-e kubuntu_force=true`.

@@ -1,0 +1,225 @@
+---
+# Etapa 25 - Latência do Wi-Fi MediaTek MT7921.
+#  1. desliga o power save do NetworkManager;
+#  2. desliga o ASPM do módulo mt7921e;
+#  3. fixa pcie_aspm.policy=performance no kernel cmdline;
+#  4. remove o bgscan do wpa_supplicant via dispatcher;
+#  5. desliga o source Wi-Fi do geoclue;
+#  6. reaplica ASPM via systemd (boot/resume/timer) e fixa o TLP.
+- name: Desabilitar o Wi-Fi Power Save (NetworkManager)
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/default-wifi-powersave-on.conf
+    mode: "0644"
+    content: |
+      [connection]
+      wifi.powersave = 2
+
+- name: Verificar se o módulo mt7921e existe
+  ansible.builtin.command: modinfo mt7921e
+  register: kubuntu_mt7921_modinfo
+  changed_when: false
+  failed_when: false
+
+- name: Desabilitar o ASPM do módulo mt7921e
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/mt7921e.conf
+    mode: "0644"
+    content: |
+      options mt7921e disable_aspm=1
+  when: kubuntu_mt7921_modinfo.rc == 0
+
+- name: Fixar a política global de ASPM em performance no GRUB
+  ansible.builtin.replace:
+    path: /etc/default/grub
+    regexp: "^(GRUB_CMDLINE_LINUX_DEFAULT='(?!.*pcie_aspm\\.policy=performance).*)'"
+    replace: "\\1 pcie_aspm.policy=performance'"
+    backup: true
+  register: kubuntu_grub_aspm
+
+- name: Regenerar o GRUB
+  ansible.builtin.command: update-grub
+  when: kubuntu_grub_aspm.changed | bool
+
+- name: Avisar quando o GRUB não pôde ser editado
+  ansible.builtin.debug:
+    msg: >-
+      ⚠️  pcie_aspm.policy=performance já estava presente ou o
+      GRUB_CMDLINE_LINUX_DEFAULT não usa aspas simples; se faltar, ajuste:
+      GRUB_CMDLINE_LINUX_DEFAULT="... pcie_aspm.policy=performance" && update-grub
+  when: not kubuntu_grub_aspm.changed | bool
+
+- name: Instalar o dispatcher que desliga o bgscan
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/dispatcher.d/50-wifi-no-bgscan
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Desliga o "bgscan" do wpa_supplicant na interface Wi-Fi.
+      #
+      # O NetworkManager injeta bgscan = "simple:30:-65:300" a cada ativacao quando a
+      # conexao ja foi associada a mais de um BSSID (mesh / dual-band), fazendo o
+      # radio escanear a cada ~5min e derrubar o ping por ~4,5s.
+      # Como o NM REINJETA o bgscan a cada conexao, este hook roda no "up" e desliga.
+      #
+      # NAO trava BSSID -> mantem a troca de AP (mesh) no reconnect/perda de sinal.
+      IFACE="$DEVICE_IFACE"
+      ACT="$2"
+      case "$IFACE" in wl*) ;; *) exit 0 ;; esac
+      [ "$ACT" = "up" ] || exit 0
+      ID=$(wpa_cli -i "$IFACE" list_networks 2>/dev/null | awk '/\[CURRENT\]/{print $1}' | head -1)
+      [ -n "$ID" ] || ID=0
+      wpa_cli -i "$IFACE" set_network "$ID" bgscan "" >/dev/null 2>&1
+      exit 0
+
+- name: Desligar o source Wi-Fi do geoclue
+  ansible.builtin.ini_file:
+    path: /etc/geoclue/geoclue.conf
+    section: wifi
+    option: enable
+    value: "false"
+    mode: "0644"
+  when: (('/etc/geoclue/geoclue.conf' is file))
+
+- name: Reiniciar o geoclue quando existir
+  ansible.builtin.systemd:
+    name: geoclue.service
+    state: restarted
+  failed_when: false
+  when: (('/etc/geoclue/geoclue.conf' is file))
+
+- name: Instalar o script que reaplica ASPM em performance
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/wifi-aspm-performance.sh
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Forca a politica global de ASPM em "performance" (desliga L0s/L1).
+      #
+      # O cmdline aplica pcie_aspm.policy=performance no boot, mas o TLP (via udev)
+      # reescreve a politica como "default" e religa o L1 do mt7921, gerando picos de
+      # centenas de ms no Wi-Fi. Reaplicamos no boot e no resume; o timer cobre
+      # qualquer reset posterior.
+      P=/sys/module/pcie_aspm/parameters/policy
+      [ -e "$P" ] || exit 0
+      grep -q '\[performance\]' "$P" && exit 0
+      printf '%s' performance > "$P" 2>/dev/null || exit 1
+      grep -q '\[performance\]' "$P"
+
+- name: Instalar o serviço wifi-aspm-performance
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wifi-aspm-performance.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Force PCIe ASPM policy to performance (mt7921 Wi-Fi latency fix)
+      ConditionPathExists=/sys/module/pcie_aspm/parameters/policy
+      After=systemd-modules-load.service
+      Before=NetworkManager.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/wifi-aspm-performance.sh
+      RemainAfterExit=yes
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Garantir o diretório de hooks de suspensão
+  ansible.builtin.file:
+    path: /etc/systemd/system-sleep
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Instalar o hook de resume do wifi-aspm-performance
+  ansible.builtin.copy:
+    dest: /etc/systemd/system-sleep/wifi-aspm-performance
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Reaplica a politica de ASPM em performance apos voltar da suspensao/hibernacao.
+      case "$1" in
+          post) /usr/local/sbin/wifi-aspm-performance.sh ;;
+      esac
+
+- name: Instalar o serviço de checagem periódica do ASPM
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wifi-aspm-performance-check.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Re-check PCIe ASPM policy to performance (mt7921 Wi-Fi latency fix)
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/wifi-aspm-performance.sh
+
+- name: Instalar o timer do wifi-aspm-performance
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wifi-aspm-performance.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Periodically re-apply PCIe ASPM performance policy
+
+      [Timer]
+      OnBootSec=30s
+      OnUnitActiveSec=1min
+      AccuracySec=1s
+      Unit=wifi-aspm-performance-check.service
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Recarregar o systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Habilitar e iniciar o serviço e o timer do ASPM
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - wifi-aspm-performance.service
+    - wifi-aspm-performance.timer
+  failed_when: false
+
+- name: Desligar o TLP e o thermald quando existirem
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop:
+    - tlp.service
+    - thermald.service
+  failed_when: false
+
+# Mesmo com o tlp.service desabilitado, o TLP roda no boot via udev e aplica o
+# default de /usr/share/tlp/defaults.conf (PCIE_ASPM_ON_AC=default), religando
+# o L1. Fixamos o próprio TLP em performance/off.
+- name: Fixar o TLP em ASPM performance e Wi-Fi powersave off
+  ansible.builtin.copy:
+    dest: /etc/tlp.d/99-wifi-latency.conf
+    mode: "0644"
+    content: |
+      # Latencia de Wi-Fi (MT7921): o TLP roda no boot via udev ("tlp auto" em
+      # eventos de power_supply) mesmo com o tlp.service desabilitado e, pelo
+      # default de /usr/share/tlp/defaults.conf, reescreve a politica de ASPM como
+      # "default" (religa o L1). Fixamos em performance e desligamos o power save.
+      PCIE_ASPM_ON_AC=performance
+      PCIE_ASPM_ON_BAT=performance
+      WIFI_PWR_ON_AC=off
+      WIFI_PWR_ON_BAT=off
+      # Nao deixar o runtime PM suspender o Wi-Fi (latencia).
+      RUNTIME_PM_DISABLE="3f:00.0"
+  when: (('/etc/tlp.d' is directory))
+
+- name: Avisar que as mudanças de rede valem após reiniciar
+  ansible.builtin.debug:
+    msg: "ℹ️  As mudanças de rede passam a valer após reiniciar."

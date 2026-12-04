@@ -1,0 +1,121 @@
+---
+# Etapa 21 - Docker, grupos do usuário e containers "sempre ativos".
+- name: Remover pacotes Docker conflitantes da distro
+  ansible.builtin.apt:
+    name: "{{ item }}"
+    state: absent
+  loop:
+    - docker.io
+    - docker-doc
+    - docker-compose
+    - docker-compose-v2
+    - podman-docker
+    - containerd
+    - runc
+  failed_when: false
+
+- name: Criar o diretório de keyrings do apt
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Baixar a chave GPG do Docker
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Adicionar o repositório do Docker
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    mode: "0644"
+    content: |
+      deb [arch={{ kubuntu_dpkg_arch }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ kubuntu_codename }} stable
+
+- name: Atualizar o índice do apt
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Instalar o Docker CE e plugins
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+
+- name: Descobrir os grupos existentes para o usuário
+  ansible.builtin.shell: |
+    set -e
+    for grp in docker vboxusers kvm libvirt; do
+      getent group "$grp" >/dev/null 2>&1 && echo "$grp"
+    done
+  args:
+    executable: /bin/bash
+  register: kubuntu_existing_groups
+  changed_when: false
+
+- name: Adicionar o usuário aos grupos existentes
+  ansible.builtin.user:
+    name: "{{ kubuntu_user }}"
+    groups: "{{ kubuntu_existing_groups.stdout_lines }}"
+    append: true
+  when: kubuntu_existing_groups.stdout_lines | length > 0
+
+- name: Verificar o compose dos containers
+  ansible.builtin.stat:
+    path: "{{ kubuntu_docker_compose }}"
+  register: kubuntu_compose_stat
+
+- name: Verificar se o driver NVIDIA está carregado
+  ansible.builtin.command: nvidia-smi
+  register: kubuntu_nvidia_smi
+  changed_when: false
+  failed_when: false
+  when: kubuntu_compose_stat.stat.exists
+
+- name: Subir os containers com GPU
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'compose', '-f', kubuntu_docker_compose, 'up', '-d'] + kubuntu_docker_services }}"
+  register: kubuntu_compose_up
+  changed_when: >-
+    'Started' in kubuntu_compose_up.stdout or 'Created' in kubuntu_compose_up.stdout
+    or 'Recreated' in kubuntu_compose_up.stdout
+  when:
+    - kubuntu_compose_stat.stat.exists
+    - kubuntu_nvidia_smi.rc | default(1) == 0
+
+- name: Criar o override sem reserva de GPU
+  ansible.builtin.copy:
+    dest: /tmp/docker-compose.no-gpu.yml
+    mode: "0644"
+    content: |
+      services:
+        ollama:
+          deploy:
+            resources:
+              reservations:
+                devices: !reset []
+  when:
+    - kubuntu_compose_stat.stat.exists
+    - kubuntu_nvidia_smi.rc | default(1) != 0
+
+- name: Subir os containers sem GPU (ollama em CPU)
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'compose', '-f', kubuntu_docker_compose, '-f', '/tmp/docker-compose.no-gpu.yml', 'up', '-d'] + kubuntu_docker_services }}"
+  register: kubuntu_compose_up_cpu
+  changed_when: >-
+    'Started' in kubuntu_compose_up_cpu.stdout or 'Created' in kubuntu_compose_up_cpu.stdout
+    or 'Recreated' in kubuntu_compose_up_cpu.stdout
+  when:
+    - kubuntu_compose_stat.stat.exists
+    - kubuntu_nvidia_smi.rc | default(1) != 0
+
+- name: Avisar quando o compose não foi restaurado
+  ansible.builtin.debug:
+    msg: "⚠️  {{ kubuntu_docker_compose }} não encontrado após o restore; pulando a subida dos containers."
+  when: not kubuntu_compose_stat.stat.exists

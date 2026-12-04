@@ -1,0 +1,21 @@
+---
+# Etapa 27 - Certificado do Caddy (Notesnook) na store do sistema.
+- name: Verificar o certificado do Caddy
+  ansible.builtin.stat:
+    path: "{{ kubuntu_caddy_cert }}"
+  register: kubuntu_caddy_cert_stat
+
+- name: Falhar quando o certificado não existe
+  ansible.builtin.fail:
+    msg: "Certificado não encontrado: {{ kubuntu_caddy_cert }}"
+  when: not kubuntu_caddy_cert_stat.stat.exists
+
+- name: Instalar o certificado na store do sistema
+  ansible.builtin.copy:
+    src: "{{ kubuntu_caddy_cert }}"
+    dest: /usr/local/share/ca-certificates/
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update CA certificates

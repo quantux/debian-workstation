@@ -1,0 +1,17 @@
+---
+# Etapa 22 - Define o zsh como shell padrão do usuário.
+- name: Verificar o zsh instalado
+  ansible.builtin.stat:
+    path: /usr/bin/zsh
+  register: kubuntu_zsh
+
+- name: Definir o zsh como shell padrão
+  ansible.builtin.user:
+    name: "{{ kubuntu_user }}"
+    shell: /usr/bin/zsh
+  when: kubuntu_zsh.stat.exists
+
+- name: Avisar quando o zsh não está instalado
+  ansible.builtin.debug:
+    msg: "⚠️  /usr/bin/zsh não encontrado; shell não alterado."
+  when: not kubuntu_zsh.stat.exists

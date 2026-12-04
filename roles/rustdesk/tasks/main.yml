@@ -1,0 +1,78 @@
+---
+# Etapas 32 e 33 - RustDesk via .deb oficial e guarda do Direct IP.
+- name: Definir o nome do pacote RustDesk
+  ansible.builtin.set_fact:
+    kubuntu_rustdesk_deb: >-
+      {{ 'rustdesk-' ~ kubuntu_rustdesk_version ~ '-' ~ kubuntu_arch ~ '.deb' }}
+
+- name: Avisar arquitetura não suportada
+  ansible.builtin.debug:
+    msg: "⚠️  Arquitetura {{ kubuntu_dpkg_arch }} não suportada pelo passo do RustDesk; pulando."
+  when: kubuntu_arch not in ['x86_64', 'aarch64']
+
+- name: Instalar o RustDesk
+  when: kubuntu_arch in ['x86_64', 'aarch64']
+  block:
+    - name: Ler a versão instalada do RustDesk
+      ansible.builtin.command: dpkg-query -W -f='${Version}' rustdesk
+      register: kubuntu_rustdesk_current
+      changed_when: false
+      failed_when: false
+
+    - name: Verificar o binário do RustDesk
+      ansible.builtin.stat:
+        path: /usr/bin/rustdesk
+      register: kubuntu_rustdesk_bin
+
+    - name: Baixar o .deb do RustDesk
+      ansible.builtin.get_url:
+        url: "https://github.com/rustdesk/rustdesk/releases/download/{{ kubuntu_rustdesk_version }}/{{ kubuntu_rustdesk_deb }}"
+        dest: "/tmp/{{ kubuntu_rustdesk_deb }}"
+        mode: "0644"
+        checksum: >-
+          {{ ('sha256:' ~ kubuntu_rustdesk_sha256)
+             if (kubuntu_arch == 'x86_64' and kubuntu_rustdesk_sha256 | length > 0)
+             else omit }}
+      when: >-
+        kubuntu_force | bool
+        or kubuntu_rustdesk_current.stdout | default('') != kubuntu_rustdesk_version
+        or not kubuntu_rustdesk_bin.stat.exists
+
+    - name: Instalar o RustDesk
+      ansible.builtin.apt:
+        deb: "/tmp/{{ kubuntu_rustdesk_deb }}"
+      when: >-
+        kubuntu_force | bool
+        or kubuntu_rustdesk_current.stdout | default('') != kubuntu_rustdesk_version
+        or not kubuntu_rustdesk_bin.stat.exists
+
+    - name: Habilitar e iniciar o rustdesk.service
+      ansible.builtin.systemd:
+        name: rustdesk.service
+        enabled: true
+        state: started
+
+    - name: Ajustar o dono da configuração restaurada
+      ansible.builtin.file:
+        path: "{{ kubuntu_home }}/.config/rustdesk"
+        state: directory
+        owner: "{{ kubuntu_user }}"
+        group: "{{ kubuntu_user }}"
+        recurse: true
+      when: (kubuntu_home ~ '/.config/rustdesk') is directory
+
+    - name: Mostrar o ID atual do RustDesk
+      ansible.builtin.command: rustdesk --get-id
+      become_user: "{{ kubuntu_user }}"
+      environment:
+        HOME: "{{ kubuntu_home }}"
+      register: kubuntu_rustdesk_id
+      changed_when: false
+      failed_when: false
+
+    - name: Exibir o ID do RustDesk
+      ansible.builtin.debug:
+        msg: "RustDesk ID: {{ kubuntu_rustdesk_id.stdout | default('indisponível') }}"
+
+- name: Instalar a guarda do Direct IP
+  ansible.builtin.include_tasks: guard.yml

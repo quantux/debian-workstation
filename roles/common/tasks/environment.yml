@@ -1,0 +1,30 @@
+---
+- name: Detectar o codename do Ubuntu/Kubuntu
+  ansible.builtin.shell: |
+    . /etc/os-release
+    echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+  args:
+    executable: /bin/bash
+  register: kubuntu_codename_raw
+  changed_when: false
+  check_mode: false
+
+- name: Detectar a arquitetura dpkg
+  ansible.builtin.command: dpkg --print-architecture
+  register: kubuntu_dpkg_arch_raw
+  changed_when: false
+  check_mode: false
+
+- name: Definir fatos do sistema
+  ansible.builtin.set_fact:
+    kubuntu_codename: "{{ kubuntu_codename_raw.stdout | trim }}"
+    kubuntu_dpkg_arch: "{{ kubuntu_dpkg_arch_raw.stdout | trim }}"
+    kubuntu_arch: >-
+      {{ 'x86_64' if kubuntu_dpkg_arch_raw.stdout | trim == 'amd64'
+         else 'aarch64' if kubuntu_dpkg_arch_raw.stdout | trim == 'arm64'
+         else kubuntu_dpkg_arch_raw.stdout | trim }}
+
+- name: Avisar se o codename não foi detectado
+  ansible.builtin.debug:
+    msg: "⚠️  Não foi possível determinar o codename em /etc/os-release."
+  when: kubuntu_codename | length == 0

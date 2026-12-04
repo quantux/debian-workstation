@@ -1,0 +1,23 @@
+---
+# Etapa 05 - Codecs e fontes da Microsoft (libdvd-pkg, ttf-mscorefonts).
+- name: Instalar o libdvd-pkg
+  ansible.builtin.apt:
+    name: libdvd-pkg
+    state: present
+
+- name: Reconfigurar o libdvd-pkg sem interação
+  ansible.builtin.command: dpkg-reconfigure -f noninteractive libdvd-pkg
+  changed_when: false
+
+- name: Aceitar a licença das fontes da Microsoft
+  ansible.builtin.command:
+    cmd: debconf-set-selections
+    stdin: |
+      ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula boolean true
+      ttf-mscorefonts-installer msttcorefonts/present-mscorefonts-eula note
+  changed_when: false
+
+- name: Instalar o ttf-mscorefonts-installer
+  ansible.builtin.apt:
+    name: ttf-mscorefonts-installer
+    state: present

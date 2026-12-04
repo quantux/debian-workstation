@@ -1,0 +1,3 @@
+---
+- name: Recarregar as regras udev
+  ansible.builtin.command: udevadm control --reload-rules

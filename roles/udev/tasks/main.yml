@@ -1,0 +1,17 @@
+---
+# Etapa 24 - Regras udev para acesso a dispositivos USB (adb) sem regra por vendor.
+- name: Instalar a regra udev de USB
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/51-android.rules
+    mode: "0644"
+    content: |
+      SUBSYSTEM=="usb", MODE="0666", GROUP="plugdev"
+  notify: Reload udev
+
+- name: Recarregar as regras udev agora (se ainda não notificado)
+  ansible.builtin.command: udevadm control --reload-rules
+  changed_when: false
+
+- name: Disparar os eventos udev
+  ansible.builtin.command: udevadm trigger
+  changed_when: false

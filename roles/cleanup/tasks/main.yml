@@ -1,0 +1,29 @@
+---
+# Etapa 23 - Remove pastas padrão do usuário que estejam vazias (PT e EN).
+- name: Remover diretórios padrão vazios
+  ansible.builtin.shell: |
+    set -u
+    dirs=(
+      "Área de trabalho" "Desktop"
+      "Documentos"       "Documents"
+      "Modelos"          "Templates"  "Template"
+      "Músicas"          "Música"     "Music"
+      "Público"          "Public"
+      "Vídeos"           "Videos"
+      "Imagens"          "Pictures"
+    )
+    for dir in "${dirs[@]}"; do
+      path="{{ kubuntu_home }}/$dir"
+      if [ -d "$path" ] && [ -z "$(ls -A "$path" 2>/dev/null)" ]; then
+        rmdir "$path" 2>/dev/null && echo "$dir"
+      fi
+    done
+  args:
+    executable: /bin/bash
+  register: kubuntu_removed_dirs
+  changed_when: kubuntu_removed_dirs.stdout_lines | length > 0
+
+- name: Mostrar os diretórios removidos
+  ansible.builtin.debug:
+    msg: "Removidos (vazios): {{ kubuntu_removed_dirs.stdout_lines | join(', ') }}"
+  when: kubuntu_removed_dirs.stdout_lines | length > 0

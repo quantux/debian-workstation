@@ -1,0 +1,24 @@
+---
+- name: Verificar se o adb do SDK já existe
+  ansible.builtin.stat:
+    path: "{{ kubuntu_home }}/Android/Sdk/platform-tools/adb"
+  register: kubuntu_android_sdk
+
+- name: Instalar o Android SDK
+  ansible.builtin.script:
+    cmd: "{{ role_path }}/files/android_sdk.sh {{ kubuntu_user }} {{ kubuntu_home }}"
+    creates: "{{ kubuntu_home }}/Android/Sdk/platform-tools/adb"
+    executable: /bin/bash
+  when: kubuntu_force | bool or not kubuntu_android_sdk.stat.exists
+
+- name: Publicar o ANDROID_HOME no ambiente do sistema
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^ANDROID_HOME='
+    line: "ANDROID_HOME={{ kubuntu_home }}/Android/Sdk"
+
+- name: Publicar o ANDROID_SDK_ROOT no ambiente do sistema
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^ANDROID_SDK_ROOT='
+    line: "ANDROID_SDK_ROOT={{ kubuntu_home }}/Android/Sdk"

@@ -1,0 +1,44 @@
+---
+# Etapa 01 - Restaura o backup do restic (opcional) e ajusta o relógio
+# (Windows dual boot). A decisão de restaurar é tomada no site.yml.
+- name: Ajustar o relógio para o horário local (dual boot com Windows)
+  ansible.builtin.command: timedatectl set-local-rtc 1
+  changed_when: false
+
+- name: Revalidar o repositório antes de restaurar
+  ansible.builtin.stat:
+    path: "{{ kubuntu_restic_repo }}"
+  register: kubuntu_restore_repo
+  when: kubuntu_restore | bool
+
+- name: Abortar se o repositório desapareceu
+  ansible.builtin.fail:
+    msg: "Repositório restic não encontrado em {{ kubuntu_restic_repo }}."
+  when:
+    - kubuntu_restore | bool
+    - not kubuntu_restore_repo.stat.exists
+
+- name: Restaurar o snapshot mais recente diretamente para /
+  ansible.builtin.command:
+    argv:
+      - restic
+      - -r
+      - "{{ kubuntu_restic_repo }}"
+      - restore
+      - latest
+      - --target
+      - /
+      - --tag
+      - "{{ kubuntu_restic_tag }}"
+      - --exclude
+      - "{{ kubuntu_home }}/.postinstall"
+      - --exclude
+      - "{{ kubuntu_home }}/.postinstall/*"
+  environment: "{{ kubuntu_restic_env }}"
+  changed_when: true
+  when: kubuntu_restore | bool
+
+- name: Avisar quando o restore foi pulado
+  ansible.builtin.debug:
+    msg: "Restauração via restic pulada; mantendo os dados já presentes em {{ kubuntu_home }}."
+  when: not (kubuntu_restore | bool)

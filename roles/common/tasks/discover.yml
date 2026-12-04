@@ -1,0 +1,51 @@
+---
+# Descobre o usuário humano real, mesmo quando o playbook roda via sudo.
+- name: Descobrir o usuário real
+  ansible.builtin.shell: |
+    set -eu
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+      echo "$SUDO_USER"
+      exit 0
+    fi
+    if [ -n "${PKEXEC_UID:-}" ]; then
+      getent passwd "$PKEXEC_UID" | cut -d: -f1
+      exit 0
+    fi
+    for h in /home/*; do
+      [ -d "$h" ] || continue
+      uid="$(stat -c %u "$h")"
+      [ "$uid" -ge 1000 ] || continue
+      stat -c %U "$h"
+      exit 0
+    done
+    echo root
+  args:
+    executable: /bin/bash
+  register: kubuntu_user_raw
+  changed_when: false
+  check_mode: false
+
+- name: Ler o usuário no banco de contas
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ kubuntu_user_raw.stdout | trim }}"
+
+- name: Definir fatos do usuário
+  ansible.builtin.set_fact:
+    kubuntu_user: "{{ kubuntu_user_raw.stdout | trim }}"
+    kubuntu_home: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][4] }}"
+    kubuntu_uid: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][1] }}"
+    kubuntu_gid: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][2] }}"
+
+- name: Exigir um usuário humano (não root)
+  ansible.builtin.assert:
+    that:
+      - kubuntu_user != 'root'
+      - kubuntu_home is defined
+      - kubuntu_home | length > 0
+    fail_msg: >-
+      Não encontrei um usuário humano (uid >= 1000). Execute o playbook a partir
+      da conta do usuário (com sudo/become), não como root direto. Para forçar,
+      use -e kubuntu_allow_root=true e ajuste kubuntu_user/kubuntu_home.
+    quiet: true
+  when: not (kubuntu_allow_root | default(false) | bool)

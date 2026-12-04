@@ -1,0 +1,20 @@
+---
+# Etapa 02 - Base do sistema: arquitetura 32 bits e atualização.
+- name: Ler as arquiteturas estrangeiras já habilitadas
+  ansible.builtin.command: dpkg --print-foreign-architectures
+  register: kubuntu_foreign_archs
+  changed_when: false
+  failed_when: false
+
+- name: Habilitar pacotes de 32 bits (i386)
+  ansible.builtin.command: dpkg --add-architecture i386
+  when: "'i386' not in kubuntu_foreign_archs.stdout_lines"
+
+- name: Atualizar os repositórios
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Atualizar os pacotes instalados
+  ansible.builtin.apt:
+    upgrade: safe

@@ -1,0 +1,62 @@
+---
+# Etapa 06 - Fontes: NerdFont FiraCode e fontes do WPS Office.
+# Roboto/Noto Sans vêm dos pacotes apt instalados na etapa 03.
+- name: Descobrir o link mais recente do FiraCode
+  ansible.builtin.shell: |
+    set -e
+    curl -fsSL "https://api.github.com/repos/ryanoasis/nerd-fonts/releases/latest" \
+      | tr '"' '\n' \
+      | grep -E '^https://.*FiraCode\.zip$' \
+      | head -1
+  args:
+    executable: /bin/bash
+  register: kubuntu_firacode_url
+  changed_when: false
+
+- name: Falhar se o FiraCode não foi encontrado
+  ansible.builtin.fail:
+    msg: "Falha ao obter o link do FiraCode."
+  when: kubuntu_firacode_url.stdout | trim | length == 0
+
+- name: Baixar o FiraCode
+  ansible.builtin.get_url:
+    url: "{{ kubuntu_firacode_url.stdout | trim }}"
+    dest: /tmp/firacode.zip
+    mode: "0644"
+
+- name: Verificar se o FiraCode já está instalado
+  ansible.builtin.stat:
+    path: /usr/share/fonts/FiraCodeNerdFont-Regular.ttf
+  register: kubuntu_firacode_installed
+
+- name: Extrair o FiraCode em /usr/share/fonts
+  ansible.builtin.unarchive:
+    src: /tmp/firacode.zip
+    dest: /usr/share/fonts/
+    remote_src: true
+    creates: /usr/share/fonts/FiraCodeNerdFont-Regular.ttf
+  when: kubuntu_force | bool or not kubuntu_firacode_installed.stat.exists
+
+- name: Baixar as fontes do WPS Office
+  ansible.builtin.git:
+    repo: https://github.com/udoyen/wps-fonts.git
+    dest: /tmp/wps-fonts
+    depth: 1
+    update: false
+  register: kubuntu_wps_fonts
+  failed_when: false
+
+- name: Copiar as fontes do WPS
+  ansible.builtin.command: cp -a /tmp/wps-fonts/wps /usr/share/fonts/
+  args:
+    creates: /usr/share/fonts/wps
+  when: kubuntu_wps_fonts is succeeded
+
+- name: Avisar quando as fontes do WPS falharem
+  ansible.builtin.debug:
+    msg: "⚠️  Falha ao baixar as fontes do WPS; continuando."
+  when: kubuntu_wps_fonts is failed
+
+- name: Atualizar o cache de fontes
+  ansible.builtin.command: fc-cache -f
+  changed_when: false

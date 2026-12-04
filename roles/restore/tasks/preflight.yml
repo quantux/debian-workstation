@@ -1,0 +1,70 @@
+---
+# Verificação antecipada do restic: instala o binário e valida repositório/senha
+# antes de qualquer outra etapa (equivalente ao check_restic_restore do antigo
+# recover.sh).
+- name: Verificar se o repositório restic existe
+  ansible.builtin.stat:
+    path: "{{ kubuntu_restic_repo }}"
+  register: kubuntu_restic_repo_stat
+
+- name: Abortar se o restore foi pedido sem o repositório
+  ansible.builtin.fail:
+    msg: >-
+      Restauração solicitada, mas {{ kubuntu_restic_repo }} não existe.
+      Monte o disco/repositório e execute o playbook novamente.
+  when: not kubuntu_restic_repo_stat.stat.exists
+
+- name: Verificar se o restic está instalado
+  ansible.builtin.command: command -v restic
+  register: kubuntu_restic_bin
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Instalar o restic (apt update + pacote restic)
+  when: kubuntu_restic_bin.rc != 0
+  block:
+    - name: Atualizar o índice do apt para instalar o restic
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Instalar o pacote restic
+      ansible.builtin.apt:
+        name: restic
+        state: present
+
+- name: Revalidar o comando restic
+  ansible.builtin.command: command -v restic
+  register: kubuntu_restic_bin2
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Abortar se o restic não pôde ser instalado
+  ansible.builtin.fail:
+    msg: "Não foi possível instalar o comando 'restic'. Instale com: sudo apt-get install -y restic"
+  when: kubuntu_restic_bin2.rc != 0
+
+- name: Montar o ambiente de senha do restic
+  ansible.builtin.import_role:
+    name: common
+    tasks_from: restic_env
+
+- name: Mostrar os snapshots disponíveis (tag {{ kubuntu_restic_tag }})
+  ansible.builtin.command:
+    argv:
+      - restic
+      - -r
+      - "{{ kubuntu_restic_repo }}"
+      - snapshots
+      - --tag
+      - "{{ kubuntu_restic_tag }}"
+  environment: "{{ kubuntu_restic_env }}"
+  register: kubuntu_restic_snapshots
+  changed_when: false
+  no_log: true
+
+- name: Listar os snapshots encontrados
+  ansible.builtin.debug:
+    msg: "{{ kubuntu_restic_snapshots.stdout_lines | default([]) }}"

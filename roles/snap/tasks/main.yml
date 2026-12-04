@@ -1,0 +1,109 @@
+---
+# Etapa 00 - Remove completamente o snap: apps, daemons, diretórios e mounts.
+# Os apps que eram snap são repostos via Flatpak; o ffmpeg continua vindo por apt.
+- name: Verificar se o comando snap existe
+  ansible.builtin.stat:
+    path: /usr/bin/snap
+  register: kubuntu_snap_bin
+
+- name: Listar os snaps instalados
+  ansible.builtin.command: snap list
+  register: kubuntu_snap_list
+  changed_when: false
+  failed_when: false
+  when: kubuntu_snap_bin.stat.exists
+
+- name: Remover todos os snaps (exceto snapd)
+  ansible.builtin.command: "snap remove --purge {{ item }}"
+  loop: "{{ (kubuntu_snap_list.stdout_lines | default([]))[1:] | map('regex_replace', '\\s.*$', '') | reject('equalto', 'snapd') | list }}"
+  changed_when: true
+  failed_when: false
+  when:
+    - kubuntu_snap_bin.stat.exists
+    - item | length > 0
+
+- name: Desabilitar e parar os serviços do snapd
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop:
+    - snapd.service
+    - snapd.socket
+    - snapd.seeded.service
+    - snapd.apparmor.service
+    - snapd.autoimport.service
+    - snapd.core-fixup.service
+    - snapd.recovery-chooser-trigger.service
+    - snapd.system-shutdown.service
+    - snapd.snap-repair.timer
+  failed_when: false
+
+- name: Purgar o snapd e pacotes relacionados
+  ansible.builtin.apt:
+    name:
+      - snapd
+      - plasma-discover-backend-snap
+      - libsnapd-glib-2-1
+      - libsnapd-qt-2-1
+    state: absent
+    purge: true
+  failed_when: false
+
+- name: Desmontar restos de squashfs do snap
+  ansible.builtin.shell: |
+    set -e
+    findmnt -rno TARGET 2>/dev/null | grep -E '^/snap(/|$)' | while read -r target; do
+      umount -l "$target" 2>/dev/null || true
+    done
+  args:
+    executable: /bin/bash
+  changed_when: false
+  failed_when: false
+
+- name: Remover os diretórios do snap
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /snap
+    - /var/snap
+    - /var/lib/snapd
+    - /var/cache/snapd
+    - "{{ kubuntu_home }}/snap"
+
+- name: Desabilitar o agente de sessão do usuário
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - --user
+      - disable
+      - --now
+      - snapd.session-agent.socket
+      - snapd.session-agent.service
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  changed_when: false
+  failed_when: false
+
+- name: Remover resquícios de configuração do snap
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/apt.conf.d/20snapd.conf
+    - /etc/xdg/autostart/snap-userd-autostart.desktop
+    - /etc/apparmor.d/usr.lib.snapd.snap-confine.real
+
+- name: Bloquear a reinstalação do snapd
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/nosnap.pref
+    mode: "0644"
+    content: |
+      # Não usamos snap: impede que o snapd seja instalado como dependência.
+      Package: snapd
+      Pin: release a=*
+      Pin-Priority: -10

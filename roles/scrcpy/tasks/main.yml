@@ -1,0 +1,61 @@
+---
+# Etapa 14 - scrcpy (binários em /usr/local/bin).
+- name: Verificar se o scrcpy já está instalado
+  ansible.builtin.stat:
+    path: /usr/local/bin/scrcpy
+  register: kubuntu_scrcpy_installed
+
+- name: Descobrir a release mais recente do scrcpy
+  ansible.builtin.shell: |
+    set -e
+    api="https://api.github.com/repos/Genymobile/scrcpy/releases/latest"
+    json="$(curl -fsSL --retry 3 --retry-delay 2 "$api")"
+    tag="$(printf '%s' "$json" | jq -r '.tag_name // empty')"
+    url="$(printf '%s' "$json" | jq -r '.assets[] | select(.name | test("linux-x86_64.*\\.tar\\.gz$")) | .browser_download_url' | head -1)"
+    if [ -z "$url" ] && [ -n "$tag" ]; then
+      url="https://github.com/Genymobile/scrcpy/releases/download/$tag/scrcpy-linux-x86_64-$tag.tar.gz"
+    fi
+    printf '%s\n' "$url"
+  args:
+    executable: /bin/bash
+  register: kubuntu_scrcpy_url
+  changed_when: false
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+
+- name: Falhar se o link do scrcpy não foi encontrado
+  ansible.builtin.fail:
+    msg: "Falha ao obter o link do scrcpy."
+  when:
+    - kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+    - kubuntu_scrcpy_url.stdout | trim | length == 0
+
+- name: Baixar o scrcpy
+  ansible.builtin.get_url:
+    url: "{{ kubuntu_scrcpy_url.stdout | trim }}"
+    dest: /tmp/scrcpy.tar.gz
+    mode: "0644"
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+
+- name: Preparar o diretório de extração do scrcpy
+  ansible.builtin.file:
+    path: /tmp/scrcpy
+    state: absent
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+
+- name: Extrair o scrcpy
+  ansible.builtin.unarchive:
+    src: /tmp/scrcpy.tar.gz
+    dest: /tmp/scrcpy
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+    creates: /tmp/scrcpy/scrcpy
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+
+- name: Instalar os binários do scrcpy
+  ansible.builtin.command: "install -m 755 /tmp/scrcpy/{{ item }} /usr/local/bin/{{ item }}"
+  loop:
+    - scrcpy
+    - scrcpy-server
+  changed_when: true
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists

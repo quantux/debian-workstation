@@ -1,0 +1,53 @@
+---
+# Etapa 03 - Instala os pacotes apt listados em pacotes_apt.txt.
+# Pacotes sem candidato na versão atual do Kubuntu são ignorados com aviso.
+- name: Responder ao debconf do iperf3
+  ansible.builtin.command:
+    cmd: debconf-set-selections
+    stdin: "iperf3 iperf3/start_daemon boolean true"
+  changed_when: false
+
+- name: Ler a lista de pacotes apt
+  ansible.builtin.set_fact:
+    kubuntu_apt_packages: >-
+      {{ lookup('file', playbook_dir + '/pacotes_apt.txt').splitlines()
+         | map('trim') | reject('equalto', '') | list }}
+
+- name: Selecionar apenas pacotes com candidato de instalação
+  ansible.builtin.shell: |
+    set -eu
+    for pkg in {{ kubuntu_apt_packages | join(' ') }}; do
+      cand="$(LC_ALL=C apt-cache policy "$pkg" 2>/dev/null | awk -F': ' '/Candidate:/{print $2; exit}')"
+      if [ -n "$cand" ] && [ "$cand" != "(none)" ]; then
+        echo "$pkg"
+      fi
+    done
+  args:
+    executable: /bin/bash
+  register: kubuntu_apt_installable
+  changed_when: false
+
+- name: Avisar sobre pacotes sem candidato
+  ansible.builtin.debug:
+    msg: >-
+      Pacotes sem candidato de instalação (ignorados):
+      {{ kubuntu_apt_packages | difference(kubuntu_apt_installable.stdout_lines) | join(', ') }}
+  when: (kubuntu_apt_packages | difference(kubuntu_apt_installable.stdout_lines)) | length > 0
+
+- name: Instalar os pacotes apt disponíveis
+  ansible.builtin.apt:
+    name: "{{ kubuntu_apt_installable.stdout_lines }}"
+    state: present
+  when: kubuntu_apt_installable.stdout_lines | length > 0
+
+# wine/steam puxam libspa-0.2-modules:i386. Como pipewire-bin é
+# Multi-Arch: foreign, o apt pode manter o binário i386 e não instalar o daemon
+# nativo — o PipeWire então morre com SIGSYS no login. Garante o daemon amd64 e
+# o WirePlumber, mantendo as bibliotecas i386.
+- name: Garantir PipeWire amd64 e WirePlumber
+  ansible.builtin.apt:
+    name:
+      - pipewire-bin:amd64
+      - pipewire:amd64
+      - wireplumber
+    state: present

@@ -1,0 +1,41 @@
+---
+# Backup do sistema com restic (equivalente ao backup.sh).
+#
+# Uso:
+#   ansible-playbook backup.yml
+#   ansible-playbook backup.yml -e kubuntu_backup_yes=true   # sem avisos
+#
+# O repositório precisa estar disponível em kubuntu_restic_repo.
+- name: Kubuntu backup (restic)
+  hosts: localhost
+  become: true
+  gather_facts: true
+
+  vars_prompt:
+    - name: kubuntu_restic_password
+      prompt: "Senha do repositório restic (vazio = usar RESTIC_PASSWORD_FILE/COMMAND)"
+      default: ""
+      private: true
+
+  pre_tasks:
+    - name: Descobrir o usuário e o ambiente
+      ansible.builtin.import_role:
+        name: common
+        tasks_from: discover
+      tags: [always]
+
+    - name: Detectar codename e arquitetura
+      ansible.builtin.import_role:
+        name: common
+        tasks_from: environment
+      tags: [always]
+
+    - name: Montar o ambiente de senha do restic
+      ansible.builtin.import_role:
+        name: common
+        tasks_from: restic_env
+      tags: [always]
+
+  roles:
+    - role: backup
+      tags: [backup]
