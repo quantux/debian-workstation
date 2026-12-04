@@ -19,6 +19,7 @@ Restauração pós-instalação do **Kubuntu (KDE Plasma)** em **Ansible**.
 ## Estrutura
 
 ```text
+run.sh                   wrapper de operação (sudo, logs, subcomandos)
 ansible.cfg              configuração (inventário local, become)
 inventory/local.yml      alvo localhost
 group_vars/all.yml       variáveis (restic, compose, RustDesk, LAN)
@@ -29,42 +30,66 @@ pacotes_apt.txt          lista de pacotes apt
 pacotes_flatpak.txt      lista de apps Flatpak
 ignore-files             exclusões do restic
 backup.sh                backup restic em Bash (mantido)
-remember_backup.sh       lembrete mensal de backup (mantido)
-backup_control_file      controle do lembrete mensal
 ```
 
 ## Uso
 
-A partir de `~/workspace/kubuntu-postinstall`:
+O `run.sh` é o jeito recomendado: ele se reexecuta com sudo, preserva o
+ambiente, instala o Ansible se faltar e grava logs em
+`/var/log/kubuntu-postinstall/`.
 
 ```bash
+cd ~/workspace/kubuntu-postinstall
+
 # Restauração completa (pergunta sobre o restore restic)
-ansible-playbook site.yml -K
+./run.sh
 
 # Rodar apenas um grupo de tarefas
-ansible-playbook site.yml -K --tags docker
-ansible-playbook site.yml -K --tags docker,rustdesk
+./run.sh tags docker
+./run.sh tags docker,rustdesk
 
-# Ver as tags e tarefas disponíveis
-ansible-playbook site.yml --list-tags
-ansible-playbook site.yml --list-tasks
+# Backup restic
+./run.sh backup
 
 # Simular sem alterar o sistema
-ansible-playbook site.yml -K --check
+./run.sh check
+./run.sh check-backup
+
+# Ver as tags e tarefas disponíveis
+./run.sh list-tags
+./run.sh list-tasks
+
+# Repassar flags extras ao playbook
+./run.sh --tags docker
+./run.sh site --tags docker -vvv
 ```
 
-> **Por que `-K`?** O playbook usa `become: true` para administrar o sistema.
-> `-K` pede a senha do sudo. Alternativamente, rode como root
-> (`sudo ansible-playbook site.yml`); nesse caso o usuário humano é descoberto
-> pelo primeiro `/home/*` com UID >= 1000.
+Os comandos `ansible-playbook` continuam disponíveis, mas exigem `-K` (ou
+execução como root):
+
+```bash
+ansible-playbook site.yml -K
+ansible-playbook backup.yml -K
+ansible-playbook site.yml -K --tags docker
+```
+
+> **Por que sudo?** O playbook usa `become: true` para administrar o sistema.
+> O `run.sh` cuida disso automaticamente; ao chamar `ansible-playbook` direto,
+> use `-K` ou rode como root.
 
 Para pular as perguntas em automação, já que `vars_prompt` não aceita resposta
 por pipe:
 
 ```bash
+KUBUNTU_RESTORE=n ./run.sh
+# equivale a:
 ansible-playbook site.yml \
   -e kubuntu_restore_prompt=n -e kubuntu_restic_password=
 ```
+
+Variáveis aceitas pelo `run.sh`: `KUBUNTU_RESTORE=s|n`, `KUBUNTU_TAGS`,
+`KUBUNTU_FORCE=1`, `KUBUNTU_LOG_DIR` e as variáveis de senha do restic
+(`RESTIC_PASSWORD`, `RESTIC_PASSWORD_FILE`, `RESTIC_PASSWORD_COMMAND`).
 
 ## Restore restic
 
@@ -82,6 +107,8 @@ instruções.
 A senha também pode vir do ambiente, sem prompt:
 
 ```bash
+RESTIC_PASSWORD_FILE=~/.restic-pass ./run.sh
+# equivale a:
 RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook site.yml \
   -e kubuntu_restore_prompt=s
 ```
@@ -91,7 +118,7 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 `-e`, por exemplo:
 
 ```bash
-ansible-playbook site.yml -e kubuntu_restic_repo=/outro/repo
+./run.sh -e kubuntu_restic_repo=/outro/repo
 ```
 
 ## Diferenças em relação ao `recover.sh`
@@ -145,18 +172,14 @@ instalação/download e comandos interativos podem aparecer como `skipped`.
 
 ## Backup
 
-O backup continua funcionando pelo script:
+O backup pode ser feito pelo `run.sh`, pelo `backup.yml` ou pelo script Bash:
 
 ```bash
+./run.sh backup
+./run.sh check-backup
+
+# alternativas
 sudo ./backup.sh
-./remember_backup.sh
-```
-
-E também em Ansible:
-
-```bash
-ansible-playbook backup.yml -K
-# ou, em automação:
 RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook backup.yml \
   -e kubuntu_restic_password=
 ```
@@ -197,12 +220,18 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 
 ## Logs e diagnóstico
 
-```bash
-# log completo do playbook
-ANSIBLE_LOG_PATH=/tmp/kubuntu-ansible.log ansible-playbook site.yml -K
+O `run.sh` grava em `/var/log/kubuntu-postinstall/`:
 
-# detalhes de uma tarefa
-ansible-playbook site.yml -K --tags docker -vvv
+- `run-AAAAMMDD-HHMMSS.log` — saída do wrapper;
+- `ansible-AAAAMMDD-HHMMSS.log` — log completo do Ansible.
+
+```bash
+# executar com detalhes e acompanhar o log
+./run.sh tags docker -vvv
+tail -f /var/log/kubuntu-postinstall/ansible-*.log
+
+# definindo outro diretório de logs
+KUBUNTU_LOG_DIR=/tmp/kubuntu-logs ./run.sh
 ```
 
 Se uma tarefa falhar, corrija o problema e rode de novo. As roles são
