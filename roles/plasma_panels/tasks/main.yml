@@ -3,7 +3,7 @@
 # Regras conservadoras: remove painéis órfãos/de telas inexistentes e duplicados
 # no mesmo local; nunca remove o último painel; não cria painéis.
 - name: Verificar se o qdbus6 está disponível
-  ansible.builtin.command: command -v qdbus6
+  ansible.builtin.shell: command -v qdbus6
   register: kubuntu_qdbus6
   changed_when: false
   failed_when: false

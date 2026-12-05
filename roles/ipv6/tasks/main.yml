@@ -3,7 +3,7 @@
 # Ajusta todas as conexões do NetworkManager por UUID (há nomes duplicados).
 # O Tailscale mantém o IPv6 interno fd7a:... separado.
 - name: Verificar se o nmcli está disponível
-  ansible.builtin.command: command -v nmcli
+  ansible.builtin.shell: command -v nmcli
   register: kubuntu_nmcli
   changed_when: false
   failed_when: false

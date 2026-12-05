@@ -30,7 +30,7 @@
   when: kubuntu_wallpaper_uri is defined
 
 - name: Verificar o plasma-apply-wallpaperimage
-  ansible.builtin.command: command -v plasma-apply-wallpaperimage
+  ansible.builtin.shell: command -v plasma-apply-wallpaperimage
   register: kubuntu_wallpaper_bin
   changed_when: false
   failed_when: false

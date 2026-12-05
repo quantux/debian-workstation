@@ -1,6 +1,6 @@
 ---
 - name: Verificar se o nft está disponível
-  ansible.builtin.command: command -v nft
+  ansible.builtin.shell: command -v nft
   register: kubuntu_nft
   changed_when: false
   failed_when: false

@@ -16,7 +16,7 @@
   register: kubuntu_sshd_src_stat
 
 - name: Verificar se o sshd está instalado
-  ansible.builtin.command: command -v sshd
+  ansible.builtin.shell: command -v sshd
   register: kubuntu_sshd_bin
   changed_when: false
   failed_when: false
