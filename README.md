@@ -102,7 +102,10 @@ O `site.yml` pergunta, no início:
 Respondendo `s`, o playbook instala apenas o `restic` (apt update + pacote),
 mostra os snapshots da tag `mths` e restaura o mais recente **antes** de
 instalar qualquer outro pacote. Sem repositório ou sem senha, ele aborta com
-instruções.
+instruções. Antes disso, ele exige que `/media/restic` seja um **mountpoint**
+(`findmnt -M /media/restic`); se o HD externo não estiver montado, aborta
+pedindo para montar. Para testes com uma cópia local, use
+`-e kubuntu_restic_require_mount=false`.
 
 O restore **preserva o checkout atual do repositório** por padrão: a role
 `restore` exclui `playbook_dir` e `playbook_dir/*` do restic, então o
@@ -218,7 +221,10 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 
 > O `backup.sh` mantém a pergunta interativa quando o Plasma está aberto. O
 > `backup.yml` apenas avisa (use `-e kubuntu_backup_yes=true` para silenciar).
-> Em ambos, confira o mount de `/media/restic` antes de rodar.
+> Ambos verificam se `/media/restic` é um mountpoint antes de rodar e abortam
+> pedindo para montar o disco caso não esteja. Para uma cópia local de teste:
+> `RESTIC_REQUIRE_MOUNT=0` no Bash ou
+> `-e kubuntu_restic_require_mount=false` no Ansible.
 
 ## RustDesk, IPv6 e rede
 

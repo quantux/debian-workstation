@@ -1,6 +1,23 @@
 ---
 # Backup restic: home + configuração do sistema, parando os containers e
 # aplicando as exclusões dos .gitignore de ~/workspace.
+- name: Verificar se o diretório do restic está montado
+  ansible.builtin.command: findmnt -M "{{ kubuntu_restic_mount }}"
+  register: kubuntu_backup_mount_check
+  changed_when: false
+  failed_when: false
+  when: kubuntu_restic_require_mount | default(true) | bool
+
+- name: Abortar se o diretório do restic não estiver montado
+  ansible.builtin.fail:
+    msg: >-
+      ❌ {{ kubuntu_restic_mount }} não está montado. Monte o disco externo do
+      restic antes do backup. Para testes com uma cópia local, use
+      -e kubuntu_restic_require_mount=false.
+  when:
+    - kubuntu_restic_require_mount | default(true) | bool
+    - kubuntu_backup_mount_check.rc != 0
+
 - name: Verificar o repositório restic
   ansible.builtin.stat:
     path: "{{ kubuntu_restic_repo }}"

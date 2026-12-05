@@ -22,6 +22,19 @@ SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 EXCLUDE_FILE="$USER_HOME/.custom/kubuntu-postinstall/ignore-files"
 [ -f "$EXCLUDE_FILE" ] || EXCLUDE_FILE="$SCRIPT_DIR/ignore-files"
 RESTIC_REPO="${RESTIC_REPO:-/media/restic/restic_notebook_repo}"
+RESTIC_MOUNT="${RESTIC_MOUNT:-$(dirname "$RESTIC_REPO")}"
+RESTIC_REQUIRE_MOUNT="${RESTIC_REQUIRE_MOUNT:-1}"
+
+# Testa se o repositório está em um disco montado (evita gravar o "backup" no
+# próprio disco raiz quando o HD externo não montou).
+if [ "$RESTIC_REQUIRE_MOUNT" = "1" ]; then
+  if ! findmnt -M "$RESTIC_MOUNT" >/dev/null 2>&1; then
+    echo "❌ $RESTIC_MOUNT não está montado."
+    echo "   Monte o disco externo do restic e rode o backup de novo."
+    echo "   (Para testes com cópia local: RESTIC_REQUIRE_MOUNT=0)"
+    exit 1
+  fi
+fi
 
 # Testa se o repositório existe
 if [ ! -d "$RESTIC_REPO" ]; then

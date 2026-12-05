@@ -1,7 +1,12 @@
 ---
 # Repositório restic e tag usada pelo restore/backup.
 kubuntu_restic_repo: /media/restic/restic_notebook_repo
+kubuntu_restic_mount: /media/restic
 kubuntu_restic_tag: mths
+
+# Exigir que kubuntu_restic_mount seja um mountpoint antes de backup/restore.
+# Defina false apenas para testes com uma cópia local do repositório.
+kubuntu_restic_require_mount: true
 
 # Ao restaurar o snapshot, preserve o checkout atual do kubuntu-postinstall
 # (evita sobrescrever o próprio repositório, incluindo .git). Defina como false
