@@ -1,32 +1,6 @@
 ---
 # Backup restic: home + configuração do sistema, parando os containers e
 # aplicando as exclusões dos .gitignore de ~/workspace.
-- name: Verificar se o repositório está em um filesystem montado
-  ansible.builtin.command:
-    argv:
-      - findmnt
-      - -T
-      - "{{ kubuntu_restic_repo }}"
-      - -n
-      - -o
-      - TARGET
-  register: kubuntu_backup_mount_check
-  changed_when: false
-  failed_when: false
-  when: kubuntu_restic_require_mount | default(true) | bool
-
-- name: Abortar se o repositório não estiver em um filesystem montado
-  ansible.builtin.fail:
-    msg: >-
-      ❌ {{ kubuntu_restic_repo }} não está em um filesystem montado
-      (mountpoint: {{ kubuntu_backup_mount_check.stdout | default('desconhecido') | trim }}).
-      Monte o disco externo do restic antes do backup. Para testes com uma
-      cópia local, use -e kubuntu_restic_require_mount=false.
-  when:
-    - kubuntu_restic_require_mount | default(true) | bool
-    - (kubuntu_backup_mount_check.rc | default(0)) != 0 or
-      (kubuntu_backup_mount_check.stdout | default('/') | trim) == '/'
-
 - name: Verificar o repositório restic
   ansible.builtin.stat:
     path: "{{ kubuntu_restic_repo }}"
@@ -36,6 +10,26 @@
   ansible.builtin.fail:
     msg: "O caminho {{ kubuntu_restic_repo }} não existe."
   when: not kubuntu_backup_repo.stat.exists
+
+- name: Validar que o caminho é um repositório restic
+  ansible.builtin.command:
+    argv:
+      - restic
+      - -r
+      - "{{ kubuntu_restic_repo }}"
+      - cat
+      - config
+  environment: "{{ kubuntu_restic_env }}"
+  register: kubuntu_backup_repo_check
+  changed_when: false
+  failed_when: false
+
+- name: Abortar se não for um repositório restic válido
+  ansible.builtin.fail:
+    msg: >-
+      ❌ {{ kubuntu_restic_repo }} não é um repositório restic válido (ou a
+      senha está incorreta): {{ kubuntu_backup_repo_check.stderr | default('') | trim }}
+  when: kubuntu_backup_repo_check.rc != 0
 
 - name: Verificar o comando restic
   ansible.builtin.command: restic version

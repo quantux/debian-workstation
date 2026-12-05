@@ -102,10 +102,9 @@ O `site.yml` pergunta, no início:
 Respondendo `s`, o playbook instala apenas o `restic` (apt update + pacote),
 mostra os snapshots da tag `mths` e restaura o mais recente **antes** de
 instalar qualquer outro pacote. Sem repositório ou sem senha, ele aborta com
-instruções. Antes disso, ele exige que o repositório esteja em um **filesystem
-montado** (`findmnt -T`; mountpoint diferente de `/`); se o disco não estiver
-montado, aborta pedindo para montar. Para testes com uma cópia local, use
-`-e kubuntu_restic_require_mount=false`.
+instruções. O caminho só precisa existir e ser um **repositório restic válido**
+(validado pelo próprio `restic snapshots`); pode ser uma pasta copiada, não
+precisa ser mountpoint.
 
 O restore **preserva o checkout atual do repositório** por padrão: a role
 `restore` exclui `playbook_dir` e `playbook_dir/*` do restic, então o
@@ -131,8 +130,9 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 ./run.sh -e kubuntu_restic_repo=/outro/repo
 ```
 
-O guard não exige um mountpoint fixo: verifica o filesystem que contém
-`kubuntu_restic_repo` com `findmnt -T`; se o mountpoint for `/`, aborta.
+O caminho só precisa existir e ser um repositório restic válido; não exige
+mountpoint. Uma pasta copiada para `/media/restic/restic_notebook_repo`
+funciona normalmente.
 
 ## Diferenças em relação ao `recover.sh`
 
@@ -228,10 +228,8 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 
 > O `backup.sh` mantém a pergunta interativa quando o Plasma está aberto. O
 > `backup.yml` apenas avisa (use `-e kubuntu_backup_yes=true` para silenciar).
-> Ambos verificam se `/media/restic` é um mountpoint antes de rodar e abortam
-> pedindo para montar o disco caso não esteja. Para uma cópia local de teste:
-> `RESTIC_REQUIRE_MOUNT=0` no Bash ou
-> `-e kubuntu_restic_require_mount=false` no Ansible.
+> Ambos verificam se o caminho existe e se é um repositório restic válido
+> (`restic cat config`/próprio backup); não exigem mountpoint.
 
 ## RustDesk, IPv6 e rede
 

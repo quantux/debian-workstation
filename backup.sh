@@ -22,20 +22,6 @@ SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 EXCLUDE_FILE="$USER_HOME/.custom/kubuntu-postinstall/ignore-files"
 [ -f "$EXCLUDE_FILE" ] || EXCLUDE_FILE="$SCRIPT_DIR/ignore-files"
 RESTIC_REPO="${RESTIC_REPO:-/media/restic/restic_notebook_repo}"
-RESTIC_REQUIRE_MOUNT="${RESTIC_REQUIRE_MOUNT:-1}"
-
-# O repositório precisa estar em um filesystem montado (mountpoint != /).
-# Isso aceita o disco montado em /media, /media/restic, /mnt/restic etc.
-if [ "$RESTIC_REQUIRE_MOUNT" = "1" ]; then
-  RESTIC_FS_TARGET="$(findmnt -T "$RESTIC_REPO" -n -o TARGET 2>/dev/null || true)"
-  if [ -z "$RESTIC_FS_TARGET" ] || [ "$RESTIC_FS_TARGET" = "/" ]; then
-    echo "❌ $RESTIC_REPO não está em um filesystem montado."
-    echo "   Mountpoint detectado: ${RESTIC_FS_TARGET:-desconhecido}"
-    echo "   Monte o disco externo do restic e rode o backup de novo."
-    echo "   (Para testes com cópia local: RESTIC_REQUIRE_MOUNT=0)"
-    exit 1
-  fi
-fi
 
 # Testa se o repositório existe
 if [ ! -d "$RESTIC_REPO" ]; then
@@ -50,6 +36,15 @@ if command -v restic >/dev/null 2>&1; then
 else
     echo "❌ Restic não está instalado."
     exit 1
+fi
+
+# Se a senha já estiver no ambiente, valida que o caminho é um repositório
+# restic de verdade antes de começar. Sem senha, o próprio restic backup valida.
+if [ -n "${RESTIC_PASSWORD:-}${RESTIC_PASSWORD_FILE:-}${RESTIC_PASSWORD_COMMAND:-}" ]; then
+    if ! restic -r "$RESTIC_REPO" cat config >/dev/null 2>&1; then
+        echo "❌ $RESTIC_REPO não é um repositório restic válido (ou a senha está incorreta)."
+        exit 1
+    fi
 fi
 
 user_do() {
