@@ -131,6 +131,10 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 ./run.sh -e kubuntu_restic_repo=/outro/repo
 ```
 
+Se o repositório estiver em outro mountpoint, ajuste também
+`kubuntu_restic_mount` (padrão `/media/restic`); o backup/restore exigem que ele
+seja um mountpoint.
+
 ## Diferenças em relação ao `recover.sh`
 
 | Antes (`recover.sh`) | Agora (`site.yml`) |
