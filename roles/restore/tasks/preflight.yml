@@ -14,37 +14,83 @@
       Monte o disco/repositório e execute o playbook novamente.
   when: not kubuntu_restic_repo_stat.stat.exists
 
-- name: Verificar se o restic está instalado
-  ansible.builtin.command: command -v restic
-  register: kubuntu_restic_bin
+# Procura o binário por caminhos conhecidos, sem depender do PATH do Ansible.
+- name: Localizar o binário do restic
+  ansible.builtin.shell: |
+    set -u
+    for p in "$(command -v restic 2>/dev/null || true)" \
+             /usr/bin/restic /usr/local/bin/restic /snap/bin/restic; do
+      if [ -n "$p" ] && [ -x "$p" ]; then
+        printf '%s\n' "$p"
+        exit 0
+      fi
+    done
+    exit 1
+  args:
+    executable: /bin/bash
+  environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  register: kubuntu_restic_path_raw
   changed_when: false
   failed_when: false
   check_mode: false
 
 - name: Instalar o restic (apt update + pacote restic)
-  when: kubuntu_restic_bin.rc != 0
+  when: kubuntu_restic_path_raw.rc != 0
   block:
     - name: Atualizar o índice do apt para instalar o restic
       ansible.builtin.apt:
         update_cache: true
-        cache_valid_time: 3600
+        cache_valid_time: 0
 
     - name: Instalar o pacote restic
       ansible.builtin.apt:
         name: restic
         state: present
 
-- name: Revalidar o comando restic
-  ansible.builtin.command: command -v restic
-  register: kubuntu_restic_bin2
+- name: Localizar o restic após a instalação
+  ansible.builtin.shell: |
+    set -u
+    for p in "$(command -v restic 2>/dev/null || true)" \
+             /usr/bin/restic /usr/local/bin/restic /snap/bin/restic; do
+      if [ -n "$p" ] && [ -x "$p" ]; then
+        printf '%s\n' "$p"
+        exit 0
+      fi
+    done
+    exit 1
+  args:
+    executable: /bin/bash
+  environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  register: kubuntu_restic_path_final
   changed_when: false
   failed_when: false
   check_mode: false
 
+- name: Diagnosticar o restic ausente
+  ansible.builtin.shell: |
+    dpkg-query -W -f='${Status} ${Version}\n' restic 2>/dev/null || true
+    ls -l /usr/bin/restic /usr/local/bin/restic /snap/bin/restic 2>/dev/null || true
+  args:
+    executable: /bin/bash
+  environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  register: kubuntu_restic_diag
+  changed_when: false
+  failed_when: false
+  when: kubuntu_restic_path_final.rc != 0
+
 - name: Abortar se o restic não pôde ser instalado
   ansible.builtin.fail:
-    msg: "Não foi possível instalar o comando 'restic'. Instale com: sudo apt-get install -y restic"
-  when: kubuntu_restic_bin2.rc != 0
+    msg: >-
+      Não foi possível localizar o binário do restic após o apt.
+      {{ kubuntu_restic_diag.stdout | default('(sem diagnóstico)') }}
+  when: kubuntu_restic_path_final.rc != 0
+
+- name: Guardar o caminho absoluto do restic
+  ansible.builtin.set_fact:
+    kubuntu_restic_path: "{{ kubuntu_restic_path_final.stdout | trim }}"
 
 - name: Montar o ambiente de senha do restic
   ansible.builtin.import_role:
@@ -54,7 +100,7 @@
 - name: Mostrar os snapshots disponíveis (tag {{ kubuntu_restic_tag }})
   ansible.builtin.command:
     argv:
-      - restic
+      - "{{ kubuntu_restic_path }}"
       - -r
       - "{{ kubuntu_restic_repo }}"
       - snapshots
@@ -63,7 +109,6 @@
   environment: "{{ kubuntu_restic_env }}"
   register: kubuntu_restic_snapshots
   changed_when: false
-  no_log: true
 
 - name: Listar os snapshots encontrados
   ansible.builtin.debug:

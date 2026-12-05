@@ -32,7 +32,7 @@
 - name: Montar os argumentos do restore
   ansible.builtin.set_fact:
     kubuntu_restore_argv: >-
-      {{ ['restic', '-r', kubuntu_restic_repo, 'restore', 'latest',
+      {{ [kubuntu_restic_path, '-r', kubuntu_restic_repo, 'restore', 'latest',
           '--target', '/', '--tag', kubuntu_restic_tag]
          + (kubuntu_restore_excludes
             | map('regex_replace', '^', '--exclude=') | list) }}
