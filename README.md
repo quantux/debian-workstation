@@ -141,6 +141,16 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 O `--check` do Ansible permite simular a maior parte das mudanças. Tarefas de
 instalação/download e comandos interativos podem aparecer como `skipped`.
 
+> O diretório `~/.postinstall` era o estado do antigo `recover.sh` (marcadores
+> de etapas e logs). **O Ansible não o utiliza** — a idempotência vem dos
+> módulos. As roles ainda o excluem do backup/restore apenas para snapshots
+> antigos não reintroduzirem esse lixo legado. Se ele existir na máquina, pode
+> ser removido:
+>
+> ```bash
+> sudo rm -rf ~/.postinstall
+> ```
+
 ## Mapa das etapas antigas → roles
 
 | Etapa antiga | Role/tarefa Ansible |

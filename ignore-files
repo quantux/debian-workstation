@@ -1,6 +1,6 @@
-# Estado do próprio recover (marcadores de idempotência e logs). Nunca deve
-# voltar no restore: senão o recover acha que etapas antigas já foram
-# concluídas e pula tudo (flatpaks, VSCode, Android SDK, etc.).
+# Estado do antigo recover.sh (marcadores de idempotência e logs). O Ansible
+# não usa mais ~/.postinstall; a exclusão fica só para snapshots antigos não
+# reintroduzirem esse lixo legado no backup/restore.
 .postinstall
 Documentos
 Downloads

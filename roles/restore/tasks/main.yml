@@ -18,6 +18,9 @@
     - kubuntu_restore | bool
     - not kubuntu_restore_repo.stat.exists
 
+# ~/.postinstall era o estado do antigo recover.sh (marcadores/logs). O Ansible
+# não usa esse diretório; a exclusão serve apenas para snapshots antigos não o
+# reintroduzirem no restore.
 - name: Definir as exclusões do restore
   ansible.builtin.set_fact:
     kubuntu_restore_excludes: >-
