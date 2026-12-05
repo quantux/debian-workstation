@@ -74,6 +74,14 @@
       register: kubuntu_sshd_copy
       notify: Restart ssh
 
+    - name: Garantir o diretório de privilégio do sshd
+      ansible.builtin.file:
+        path: /run/sshd
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
     - name: Validar a configuração do sshd
       ansible.builtin.command: sshd -t
       register: kubuntu_sshd_test
@@ -98,7 +106,9 @@
 
         - name: Falhar a etapa de SSH
           ansible.builtin.fail:
-            msg: "Configuração inválida; revertendo {{ kubuntu_sshd_dst }}."
+            msg: >-
+              Configuração inválida; revertendo {{ kubuntu_sshd_dst }}.
+              {{ kubuntu_sshd_test.stderr | default('') | trim }}
 
     - name: Descobrir o socket do SSH
       ansible.builtin.stat:
