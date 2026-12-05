@@ -1,43 +1,74 @@
 ---
 # Etapa 04 - Repositório e pacotes NVIDIA Container Toolkit.
-- name: Baixar a chave GPG do NVIDIA Container Toolkit
-  ansible.builtin.get_url:
-    url: https://nvidia.github.io/libnvidia-container/gpgkey
-    dest: /tmp/nvidia-container-toolkit.gpgkey
-    mode: "0644"
+# Em VM/sem GPU NVIDIA, não faz sentido instalar CUDA/toolkit.
+- name: Detectar GPU NVIDIA
+  ansible.builtin.shell: |
+    set -e
+    if command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qi 'nvidia'; then
+      echo yes
+    elif [ -e /proc/driver/nvidia/version ]; then
+      echo yes
+    elif command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+      echo yes
+    else
+      echo no
+    fi
+  args:
+    executable: /bin/bash
+  register: kubuntu_nvidia_gpu
+  changed_when: false
+  check_mode: false
 
-- name: Converter a chave para o keyring do apt
-  ansible.builtin.command:
-    cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg /tmp/nvidia-container-toolkit.gpgkey
-    creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+- name: Guardar o resultado da detecção de GPU
+  ansible.builtin.set_fact:
+    kubuntu_has_nvidia_gpu: "{{ kubuntu_nvidia_gpu.stdout | trim == 'yes' }}"
 
-- name: Baixar a lista de repositórios do toolkit
-  ansible.builtin.get_url:
-    url: https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
-    dest: /tmp/nvidia-container-toolkit.list
-    mode: "0644"
+- name: Configurar o NVIDIA Container Toolkit
+  when: kubuntu_has_nvidia_gpu | bool
+  block:
+    - name: Baixar a chave GPG do NVIDIA Container Toolkit
+      ansible.builtin.get_url:
+        url: https://nvidia.github.io/libnvidia-container/gpgkey
+        dest: /tmp/nvidia-container-toolkit.gpgkey
+        mode: "0644"
 
-- name: Apontar a lista para o keyring baixado
-  ansible.builtin.replace:
-    path: /tmp/nvidia-container-toolkit.list
-    regexp: '^deb https://'
-    replace: 'deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://'
+    - name: Converter a chave para o keyring do apt
+      ansible.builtin.command:
+        cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg /tmp/nvidia-container-toolkit.gpgkey
+        creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
 
-- name: Instalar a lista de repositórios do toolkit
-  ansible.builtin.copy:
-    src: /tmp/nvidia-container-toolkit.list
-    dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
-    remote_src: true
-    mode: "0644"
+    - name: Baixar a lista de repositórios do toolkit
+      ansible.builtin.get_url:
+        url: https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
+        dest: /tmp/nvidia-container-toolkit.list
+        mode: "0644"
 
-- name: Atualizar o índice do apt
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
+    - name: Apontar a lista para o keyring baixado
+      ansible.builtin.replace:
+        path: /tmp/nvidia-container-toolkit.list
+        regexp: '^deb https://'
+        replace: 'deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://'
 
-- name: Instalar CUDA e o NVIDIA Container Toolkit
-  ansible.builtin.apt:
-    name:
-      - nvidia-cuda-toolkit
-      - nvidia-container-toolkit
-    state: present
+    - name: Instalar a lista de repositórios do toolkit
+      ansible.builtin.copy:
+        src: /tmp/nvidia-container-toolkit.list
+        dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
+        remote_src: true
+        mode: "0644"
+
+    - name: Atualizar o índice do apt
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+
+    - name: Instalar CUDA e o NVIDIA Container Toolkit
+      ansible.builtin.apt:
+        name:
+          - nvidia-cuda-toolkit
+          - nvidia-container-toolkit
+        state: present
+
+- name: Avisar quando não há GPU NVIDIA
+  ansible.builtin.debug:
+    msg: "⚠️  Nenhuma GPU NVIDIA detectada; pulando CUDA e o container toolkit."
+  when: not (kubuntu_has_nvidia_gpu | bool)
