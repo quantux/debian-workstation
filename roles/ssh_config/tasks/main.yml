@@ -82,6 +82,10 @@
         group: root
         mode: "0755"
 
+    - name: Garantir as host keys do SSH
+      ansible.builtin.command: ssh-keygen -A
+      changed_when: false
+
     - name: Validar a configuração do sshd
       ansible.builtin.command: sshd -t
       register: kubuntu_sshd_test
