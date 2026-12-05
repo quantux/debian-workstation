@@ -15,6 +15,7 @@
   gather_facts: true
 
   environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     DEBIAN_FRONTEND: noninteractive
 
   vars_prompt:

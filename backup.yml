@@ -11,6 +11,9 @@
   become: true
   gather_facts: true
 
+  environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
   vars_prompt:
     - name: kubuntu_restic_password
       prompt: "Senha do repositório restic (vazio = usar RESTIC_PASSWORD_FILE/COMMAND)"

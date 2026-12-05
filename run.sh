@@ -46,6 +46,7 @@ fi
 # Tudo roda como root; fixa HOME para não criar arquivos root:root na home do
 # usuário (o playbook escreve lá explicitamente com o dono correto).
 export HOME=/root USER=root LOGNAME=root
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PYTHONDONTWRITEBYTECODE=1
 export DEBIAN_FRONTEND=noninteractive
 
