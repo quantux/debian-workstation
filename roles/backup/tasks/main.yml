@@ -16,7 +16,7 @@
       -e kubuntu_restic_require_mount=false.
   when:
     - kubuntu_restic_require_mount | default(true) | bool
-    - kubuntu_backup_mount_check.rc != 0
+    - (kubuntu_backup_mount_check.rc | default(0)) != 0
 
 - name: Verificar o repositório restic
   ansible.builtin.stat:

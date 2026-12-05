@@ -47,6 +47,7 @@ fi
 # usuário (o playbook escreve lá explicitamente com o dono correto).
 export HOME=/root USER=root LOGNAME=root
 export PYTHONDONTWRITEBYTECODE=1
+export DEBIAN_FRONTEND=noninteractive
 
 LOGDIR="${KUBUNTU_LOG_DIR:-/var/log/kubuntu-postinstall}"
 mkdir -p "$LOGDIR"

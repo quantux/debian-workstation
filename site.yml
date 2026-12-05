@@ -14,6 +14,9 @@
   become: true
   gather_facts: true
 
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
   vars_prompt:
     - name: kubuntu_restore_prompt
       prompt: "Restaurar os dados do restic antes de instalar os pacotes? [s/N]"
