@@ -42,6 +42,13 @@
     state: absent
   when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
 
+- name: Criar o diretório de extração do scrcpy
+  ansible.builtin.file:
+    path: /tmp/scrcpy
+    state: directory
+    mode: "0755"
+  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+
 - name: Extrair o scrcpy
   ansible.builtin.unarchive:
     src: /tmp/scrcpy.tar.gz

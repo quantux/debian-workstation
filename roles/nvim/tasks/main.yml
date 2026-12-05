@@ -18,6 +18,13 @@
     state: absent
   when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
 
+- name: Criar o diretório /opt/nvim
+  ansible.builtin.file:
+    path: /opt/nvim
+    state: directory
+    mode: "0755"
+  when: kubuntu_force | bool or not kubuntu_nvim_installed.stat.exists
+
 - name: Extrair o Neovim em /opt/nvim
   ansible.builtin.unarchive:
     src: /tmp/nvim-linux-x86_64.tar.gz
