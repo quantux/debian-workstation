@@ -74,11 +74,12 @@
       exit 0
 
 - name: Desligar o source Wi-Fi do geoclue
-  ansible.builtin.ini_file:
+  ansible.builtin.replace:
     path: /etc/geoclue/geoclue.conf
-    section: wifi
-    option: enable
-    value: "false"
+    after: '^\[wifi\]'
+    before: '^\['
+    regexp: '^enable=true'
+    replace: 'enable=false'
     mode: "0644"
   when: (('/etc/geoclue/geoclue.conf' is file))
 

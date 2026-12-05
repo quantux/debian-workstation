@@ -33,12 +33,23 @@
           - [gtk-icon-theme-name, breeze-dark]
           - [gtk-application-prefer-dark-theme, "true"]
 
+- name: Garantir a seção [Settings] no GTK3/GTK4
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    line: "[Settings]"
+    insertbefore: BOF
+    create: true
+    owner: "{{ kubuntu_user }}"
+    group: "{{ kubuntu_user }}"
+    mode: "0600"
+  loop: "{{ kubuntu_gtk_files | map(attribute='path') | list }}"
+
 - name: Definir tema e ícones no GTK3/GTK4
-  ansible.builtin.ini_file:
+  ansible.builtin.lineinfile:
     path: "{{ item.0.path }}"
-    section: Settings
-    option: "{{ item.1.0 }}"
-    value: "{{ item.1.1 }}"
+    regexp: '^\s*{{ item.1.0 }}\s*='
+    line: "{{ item.1.0 }}={{ item.1.1 }}"
+    insertafter: '^\[Settings\]'
     owner: "{{ kubuntu_user }}"
     group: "{{ kubuntu_user }}"
     mode: "0600"
