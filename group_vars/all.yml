@@ -1,6 +1,6 @@
 ---
 # Repositório restic e tag usada pelo restore/backup.
-kubuntu_restic_repo: /mnt/restic/restic_notebook_repo
+kubuntu_restic_repo: /media/restic/restic_notebook_repo
 kubuntu_restic_tag: mths
 
 # Ao restaurar o snapshot, preserve o checkout atual do kubuntu-postinstall

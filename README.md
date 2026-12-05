@@ -218,7 +218,7 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 
 > O `backup.sh` mantém a pergunta interativa quando o Plasma está aberto. O
 > `backup.yml` apenas avisa (use `-e kubuntu_backup_yes=true` para silenciar).
-> Em ambos, confira o mount de `/mnt/restic` antes de rodar.
+> Em ambos, confira o mount de `/media/restic` antes de rodar.
 
 ## RustDesk, IPv6 e rede
 
