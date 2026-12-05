@@ -18,22 +18,26 @@
     - kubuntu_restore | bool
     - not kubuntu_restore_repo.stat.exists
 
+- name: Definir as exclusões do restore
+  ansible.builtin.set_fact:
+    kubuntu_restore_excludes: >-
+      {{ [kubuntu_home ~ '/.postinstall', kubuntu_home ~ '/.postinstall/*']
+         + ([playbook_dir, playbook_dir ~ '/*']
+            if (kubuntu_restore_keep_repo | default(true) | bool) else []) }}
+  when: kubuntu_restore | bool
+
+- name: Montar os argumentos do restore
+  ansible.builtin.set_fact:
+    kubuntu_restore_argv: >-
+      {{ ['restic', '-r', kubuntu_restic_repo, 'restore', 'latest',
+          '--target', '/', '--tag', kubuntu_restic_tag]
+         + (kubuntu_restore_excludes
+            | map('regex_replace', '^', '--exclude=') | list) }}
+  when: kubuntu_restore | bool
+
 - name: Restaurar o snapshot mais recente diretamente para /
   ansible.builtin.command:
-    argv:
-      - restic
-      - -r
-      - "{{ kubuntu_restic_repo }}"
-      - restore
-      - latest
-      - --target
-      - /
-      - --tag
-      - "{{ kubuntu_restic_tag }}"
-      - --exclude
-      - "{{ kubuntu_home }}/.postinstall"
-      - --exclude
-      - "{{ kubuntu_home }}/.postinstall/*"
+    argv: "{{ kubuntu_restore_argv }}"
   environment: "{{ kubuntu_restic_env }}"
   changed_when: true
   when: kubuntu_restore | bool

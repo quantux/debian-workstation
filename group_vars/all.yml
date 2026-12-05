@@ -3,6 +3,11 @@
 kubuntu_restic_repo: /mnt/restic/restic_notebook_repo
 kubuntu_restic_tag: mths
 
+# Ao restaurar o snapshot, preserve o checkout atual do kubuntu-postinstall
+# (evita sobrescrever o próprio repositório, incluindo .git). Defina como false
+# se quiser restaurar também a cópia que está no snapshot.
+kubuntu_restore_keep_repo: true
+
 # Caminho do compose com os containers do dia a dia.
 kubuntu_docker_compose: "{{ kubuntu_home }}/.custom/docker-apps/docker-compose.yml"
 kubuntu_docker_services:

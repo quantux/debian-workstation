@@ -104,6 +104,13 @@ mostra os snapshots da tag `mths` e restaura o mais recente **antes** de
 instalar qualquer outro pacote. Sem repositório ou sem senha, ele aborta com
 instruções.
 
+O restore **preserva o checkout atual do repositório** por padrão: a role
+`restore` exclui `playbook_dir` e `playbook_dir/*` do restic, então o
+`kubuntu-postinstall` (inclusive `.git` e arquivos não commitados) não é
+sobrescrito pelo snapshot. Isso é controlado por
+`kubuntu_restore_keep_repo: true` em `group_vars/all.yml`; defina `false` se
+quiser restaurar também a cópia do repositório que estiver no snapshot.
+
 A senha também pode vir do ambiente, sem prompt:
 
 ```bash
