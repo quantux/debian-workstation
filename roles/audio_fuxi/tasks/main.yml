@@ -47,7 +47,7 @@
       # KERNEL=="card*" restringe ao dispositivo principal do card (evita disparar
       # também para controlC*/pcmC* do mesmo card, que gerariam execuções repetidas).
       ACTION=="add", SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="040b", ATTRS{idProduct}=="0897", RUN+="/usr/bin/systemd-run --no-block --collect /usr/local/bin/fuxi-volume-fix.sh"
-  notify: Reload udev
+  notify: Reload udev (Fuxi)
 
 - name: Recarregar as regras udev
   ansible.builtin.command: udevadm control --reload-rules

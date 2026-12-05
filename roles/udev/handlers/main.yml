@@ -1,5 +1,5 @@
 ---
-- name: Recarregar as regras udev
+- name: Reload udev (USB)
   ansible.builtin.command: udevadm control --reload-rules
 
 - name: Disparar os eventos udev
