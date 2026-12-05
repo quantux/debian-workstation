@@ -34,3 +34,7 @@ kubuntu_rustdesk_lan: 192.168.1.0/24
 
 # Backup interativo: use -e kubuntu_backup_yes=true para não perguntar.
 kubuntu_backup_yes: false
+
+# Flatpak: por padrão, tenta de novo os apps que falharam e apenas avisa se
+# continuarem falhando. Defina true para abortar o play em caso de falha.
+kubuntu_flatpak_fail_on_error: false

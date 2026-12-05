@@ -144,6 +144,10 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 O `--check` do Ansible permite simular a maior parte das mudanças. Tarefas de
 instalação/download e comandos interativos podem aparecer como `skipped`.
 
+> Apps Flatpak que falharem são tentados de novo uma vez. Se continuarem
+> falhando, o playbook apenas avisa e segue; use
+> `-e kubuntu_flatpak_fail_on_error=true` para abortar nesse caso.
+
 > O diretório `~/.postinstall` era o estado do antigo `recover.sh` (marcadores
 > de etapas e logs). **O Ansible não o utiliza** — a idempotência vem dos
 > módulos. As roles ainda o excluem do backup/restore apenas para snapshots

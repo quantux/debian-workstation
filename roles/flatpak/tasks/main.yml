@@ -54,10 +54,49 @@
       {{ kubuntu_flatpak_install.results | selectattr('rc', 'ne', 0)
          | map(attribute='item') | list }}
 
-- name: Falhar se algum app flatpak não foi instalado
-  ansible.builtin.fail:
-    msg: "Falha em {{ kubuntu_flatpak_failed | length }} app(s) flatpak: {{ kubuntu_flatpak_failed | join(', ') }}"
+- name: Repetir a instalação dos apps flatpak que falharam
+  ansible.builtin.command:
+    argv:
+      - flatpak
+      - --user
+      - install
+      - -y
+      - --noninteractive
+      - flathub
+      - "{{ item }}"
+  become_user: "{{ kubuntu_user }}"
+  environment:
+    HOME: "{{ kubuntu_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+  loop: "{{ kubuntu_flatpak_failed }}"
+  register: kubuntu_flatpak_retry
+  changed_when: "'already installed' not in (kubuntu_flatpak_retry.stdout ~ kubuntu_flatpak_retry.stderr)"
+  failed_when: false
   when: kubuntu_flatpak_failed | length > 0
+
+- name: Recalcular os apps flatpak que ainda falharam
+  ansible.builtin.set_fact:
+    kubuntu_flatpak_failed_final: >-
+      {{ kubuntu_flatpak_retry.results | selectattr('rc', 'ne', 0)
+         | map(attribute='item') | list }}
+  when: kubuntu_flatpak_failed | length > 0
+
+- name: Avisar sobre apps flatpak que continuam falhando
+  ansible.builtin.debug:
+    msg: >-
+      ⚠️  {{ (kubuntu_flatpak_failed_final | default([])) | length }} app(s)
+      flatpak não instalado(s): {{ (kubuntu_flatpak_failed_final | default([])) | join(', ') }}
+  when: (kubuntu_flatpak_failed_final | default([])) | length > 0
+
+- name: Falhar em apps flatpak somente se configurado
+  ansible.builtin.fail:
+    msg: >-
+      Falha em {{ (kubuntu_flatpak_failed_final | default([])) | length }}
+      app(s) flatpak: {{ (kubuntu_flatpak_failed_final | default([])) | join(', ') }}
+  when:
+    - kubuntu_flatpak_fail_on_error | default(false) | bool
+    - (kubuntu_flatpak_failed_final | default([])) | length > 0
 
 - name: Atualizar os apps flatpak
   ansible.builtin.command:
