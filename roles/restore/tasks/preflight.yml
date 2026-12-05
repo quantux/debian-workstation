@@ -2,22 +2,31 @@
 # Verificação antecipada do restic: instala o binário e valida repositório/senha
 # antes de qualquer outra etapa (equivalente ao check_restic_restore do antigo
 # recover.sh).
-- name: Verificar se o diretório do restic está montado
-  ansible.builtin.command: findmnt -M "{{ kubuntu_restic_mount }}"
+- name: Verificar se o repositório está em um filesystem montado
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - -T
+      - "{{ kubuntu_restic_repo }}"
+      - -n
+      - -o
+      - TARGET
   register: kubuntu_restic_mount_check
   changed_when: false
   failed_when: false
   when: kubuntu_restic_require_mount | default(true) | bool
 
-- name: Abortar se o diretório do restic não estiver montado
+- name: Abortar se o repositório não estiver em um filesystem montado
   ansible.builtin.fail:
     msg: >-
-      ❌ {{ kubuntu_restic_mount }} não está montado. Monte o disco externo do
-      restic antes de restaurar. Para testes com uma cópia local, use
-      -e kubuntu_restic_require_mount=false.
+      ❌ {{ kubuntu_restic_repo }} não está em um filesystem montado
+      (mountpoint: {{ kubuntu_restic_mount_check.stdout | default('desconhecido') | trim }}).
+      Monte o disco externo do restic antes de restaurar. Para testes com uma
+      cópia local, use -e kubuntu_restic_require_mount=false.
   when:
     - kubuntu_restic_require_mount | default(true) | bool
-    - (kubuntu_restic_mount_check.rc | default(0)) != 0
+    - (kubuntu_restic_mount_check.rc | default(0)) != 0 or
+      (kubuntu_restic_mount_check.stdout | default('/') | trim) == '/'
 
 - name: Verificar se o repositório restic existe
   ansible.builtin.stat:

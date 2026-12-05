@@ -1,7 +1,6 @@
 ---
 # Repositório restic e tag usada pelo restore/backup.
 kubuntu_restic_repo: /media/restic/restic_notebook_repo
-kubuntu_restic_mount: /media/restic
 kubuntu_restic_tag: mths
 
 # Exigir que kubuntu_restic_mount seja um mountpoint antes de backup/restore.

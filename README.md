@@ -102,9 +102,9 @@ O `site.yml` pergunta, no início:
 Respondendo `s`, o playbook instala apenas o `restic` (apt update + pacote),
 mostra os snapshots da tag `mths` e restaura o mais recente **antes** de
 instalar qualquer outro pacote. Sem repositório ou sem senha, ele aborta com
-instruções. Antes disso, ele exige que `/media/restic` seja um **mountpoint**
-(`findmnt -M /media/restic`); se o HD externo não estiver montado, aborta
-pedindo para montar. Para testes com uma cópia local, use
+instruções. Antes disso, ele exige que o repositório esteja em um **filesystem
+montado** (`findmnt -T`; mountpoint diferente de `/`); se o disco não estiver
+montado, aborta pedindo para montar. Para testes com uma cópia local, use
 `-e kubuntu_restic_require_mount=false`.
 
 O restore **preserva o checkout atual do repositório** por padrão: a role
@@ -131,9 +131,8 @@ O caminho do repositório e a tag ficam em `group_vars/all.yml`
 ./run.sh -e kubuntu_restic_repo=/outro/repo
 ```
 
-Se o repositório estiver em outro mountpoint, ajuste também
-`kubuntu_restic_mount` (padrão `/media/restic`); o backup/restore exigem que ele
-seja um mountpoint.
+O guard não exige um mountpoint fixo: verifica o filesystem que contém
+`kubuntu_restic_repo` com `findmnt -T`; se o mountpoint for `/`, aborta.
 
 ## Diferenças em relação ao `recover.sh`
 
