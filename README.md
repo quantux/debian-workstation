@@ -1,4 +1,4 @@
-# kubuntu-postinstall
+# kubuntu-workstation
 
 Restauração pós-instalação do **Kubuntu (KDE Plasma)** em **Ansible**.
 
@@ -36,10 +36,10 @@ backup.sh                backup restic em Bash (mantido)
 
 O `run.sh` é o jeito recomendado: ele se reexecuta com sudo, preserva o
 ambiente, instala o Ansible se faltar e grava logs em
-`/var/log/kubuntu-postinstall/`.
+`/var/log/kubuntu-workstation/`.
 
 ```bash
-cd ~/workspace/kubuntu-postinstall
+cd ~/workspace/kubuntu-workstation
 
 # Restauração completa (pergunta sobre o restore restic)
 ./run.sh
@@ -108,7 +108,7 @@ precisa ser mountpoint.
 
 O restore **preserva o checkout atual do repositório** por padrão: a role
 `restore` exclui `playbook_dir` e `playbook_dir/*` do restic, então o
-`kubuntu-postinstall` (inclusive `.git` e arquivos não commitados) não é
+`kubuntu-workstation` (inclusive `.git` e arquivos não commitados) não é
 sobrescrito pelo snapshot. Isso é controlado por
 `kubuntu_restore_keep_repo: true` em `group_vars/all.yml`; defina `false` se
 quiser restaurar também a cópia do repositório que estiver no snapshot.
@@ -248,7 +248,7 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 
 ## Logs e diagnóstico
 
-O `run.sh` grava em `/var/log/kubuntu-postinstall/`:
+O `run.sh` grava em `/var/log/kubuntu-workstation/`:
 
 - `run-AAAAMMDD-HHMMSS.log` — saída do wrapper;
 - `ansible-AAAAMMDD-HHMMSS.log` — log completo do Ansible.
@@ -256,7 +256,7 @@ O `run.sh` grava em `/var/log/kubuntu-postinstall/`:
 ```bash
 # executar com detalhes e acompanhar o log
 ./run.sh tags docker -vvv
-tail -f /var/log/kubuntu-postinstall/ansible-*.log
+tail -f /var/log/kubuntu-workstation/ansible-*.log
 
 # definindo outro diretório de logs
 KUBUNTU_LOG_DIR=/tmp/kubuntu-logs ./run.sh

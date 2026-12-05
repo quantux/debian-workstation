@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wrapper de operação do kubuntu-postinstall (equivalente ao run.sh do genesis).
+# Wrapper de operação do kubuntu-workstation (equivalente ao run.sh do genesis).
 #
 # Uso:
 #   ./run.sh                         # restauração completa (site.yml)
@@ -17,7 +17,7 @@
 #   KUBUNTU_RESTORE=s|n   responde ao prompt do restore (evita a pergunta)
 #   KUBUNTU_TAGS=...      atalho para --tags
 #   KUBUNTU_FORCE=1       força downloads/reinstalações (-e kubuntu_force=true)
-#   KUBUNTU_LOG_DIR=...   diretório de logs (padrão /var/log/kubuntu-postinstall)
+#   KUBUNTU_LOG_DIR=...   diretório de logs (padrão /var/log/kubuntu-workstation)
 #   RESTIC_PASSWORD_FILE / RESTIC_PASSWORD_COMMAND / RESTIC_PASSWORD
 #                         senha do restic sem prompt (repassada ao playbook)
 #
@@ -50,7 +50,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PYTHONDONTWRITEBYTECODE=1
 export DEBIAN_FRONTEND=noninteractive
 
-LOGDIR="${KUBUNTU_LOG_DIR:-/var/log/kubuntu-postinstall}"
+LOGDIR="${KUBUNTU_LOG_DIR:-/var/log/kubuntu-workstation}"
 mkdir -p "$LOGDIR"
 TS="$(date +%Y%m%d-%H%M%S)"
 BOOTLOG="$LOGDIR/run-$TS.log"

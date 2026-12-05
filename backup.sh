@@ -18,8 +18,8 @@ USER_NAME="$SUDO_USER"
 USER_UID=$(id -u "$USER_NAME")
 USER_HOME=$(getent passwd "$USER_NAME" | cut -d: -f6)
 SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
-# Aceita a cópia instalada em ~/.custom/kubuntu-postinstall; senão usa a do repositório.
-EXCLUDE_FILE="$USER_HOME/.custom/kubuntu-postinstall/ignore-files"
+# Aceita a cópia instalada em ~/.custom/kubuntu-workstation; senão usa a do repositório.
+EXCLUDE_FILE="$USER_HOME/.custom/kubuntu-workstation/ignore-files"
 [ -f "$EXCLUDE_FILE" ] || EXCLUDE_FILE="$SCRIPT_DIR/ignore-files"
 RESTIC_REPO="${RESTIC_REPO:-/media/restic/restic_notebook_repo}"
 
@@ -56,8 +56,8 @@ user_do() {
 # escolha num arquivo simples. Lê a chave "Image" do grupo
 # [Wallpaper][<plugin>][General] do containment do desktop via PlasmaScript.
 echo "Registrando wallpaper em uso..."
-WALLPAPER_STATE="$USER_HOME/.config/kubuntu-postinstall/wallpaper"
-user_do "mkdir -p '$USER_HOME/.config/kubuntu-postinstall'"
+WALLPAPER_STATE="$USER_HOME/.config/kubuntu-workstation/wallpaper"
+user_do "mkdir -p '$USER_HOME/.config/kubuntu-workstation'"
 WALLPAPER_JS='var c=desktops()[0]; c.currentConfigGroup=["Wallpaper",c.wallpaperPlugin,"General"]; print(c.readConfig("Image"));'
 sudo -u "$USER_NAME" env \
     XDG_RUNTIME_DIR="/run/user/${USER_UID}" \

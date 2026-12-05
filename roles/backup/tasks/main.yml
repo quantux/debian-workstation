@@ -43,8 +43,8 @@
 - name: Escolher o arquivo de exclusões
   ansible.builtin.set_fact:
     kubuntu_backup_exclude_file: >-
-      {{ (kubuntu_home ~ '/.custom/kubuntu-postinstall/ignore-files')
-         if ((kubuntu_home ~ '/.custom/kubuntu-postinstall/ignore-files') is file)
+      {{ (kubuntu_home ~ '/.custom/kubuntu-workstation/ignore-files')
+         if ((kubuntu_home ~ '/.custom/kubuntu-workstation/ignore-files') is file)
          else (playbook_dir ~ '/ignore-files') }}
 
 - name: Verificar se a sessão Plasma está ativa
@@ -68,7 +68,7 @@
 
 - name: Criar o diretório de estado do wallpaper
   ansible.builtin.file:
-    path: "{{ kubuntu_home }}/.config/kubuntu-postinstall"
+    path: "{{ kubuntu_home }}/.config/kubuntu-workstation"
     state: directory
     owner: "{{ kubuntu_user }}"
     group: "{{ kubuntu_user }}"
@@ -78,7 +78,7 @@
   ansible.builtin.shell: |
     qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
       'var c=desktops()[0]; c.currentConfigGroup=["Wallpaper",c.wallpaperPlugin,"General"]; print(c.readConfig("Image"));' \
-      > "{{ kubuntu_home }}/.config/kubuntu-postinstall/wallpaper" 2>/dev/null || true
+      > "{{ kubuntu_home }}/.config/kubuntu-workstation/wallpaper" 2>/dev/null || true
   args:
     executable: /bin/bash
   become_user: "{{ kubuntu_user }}"

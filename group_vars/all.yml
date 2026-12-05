@@ -3,7 +3,7 @@
 kubuntu_restic_repo: /media/restic/restic_notebook_repo
 kubuntu_restic_tag: mths
 
-# Ao restaurar o snapshot, preserve o checkout atual do kubuntu-postinstall
+# Ao restaurar o snapshot, preserve o checkout atual do kubuntu-workstation
 # (evita sobrescrever o próprio repositório, incluindo .git). Defina como false
 # se quiser restaurar também a cópia que está no snapshot.
 kubuntu_restore_keep_repo: true

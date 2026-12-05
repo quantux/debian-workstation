@@ -2,12 +2,12 @@
 # Etapa 26 - Reaplica o wallpaper registrado no último backup.
 - name: Verificar o arquivo de estado do wallpaper
   ansible.builtin.stat:
-    path: "{{ kubuntu_home }}/.config/kubuntu-postinstall/wallpaper"
+    path: "{{ kubuntu_home }}/.config/kubuntu-workstation/wallpaper"
   register: kubuntu_wallpaper_state
 
 - name: Ler o wallpaper registrado
   ansible.builtin.slurp:
-    src: "{{ kubuntu_home }}/.config/kubuntu-postinstall/wallpaper"
+    src: "{{ kubuntu_home }}/.config/kubuntu-workstation/wallpaper"
   register: kubuntu_wallpaper_slurp
   when:
     - kubuntu_wallpaper_state.stat.exists

@@ -15,8 +15,8 @@ Jellyfin Server Media
 Android
 Syncthing/Sync/*
 Syncthing/Sync/**/*
-workspace/kubuntu-postinstall
-.custom/kubuntu-postinstall
+workspace/kubuntu-workstation
+.custom/kubuntu-workstation
 .android
 .local/share/Trash
 # Steam: do backup fica só o estado de login/config (registry.vdf, config/ e
