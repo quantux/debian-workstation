@@ -13,12 +13,12 @@
     printf '%s\n%s\n' "$ide" "$cli"
   args:
     executable: /bin/bash
-  register: kubuntu_antigravity_urls
+  register: debian_antigravity_urls
   changed_when: false
 
 - name: Baixar o Antigravity IDE
   ansible.builtin.get_url:
-    url: "{{ kubuntu_antigravity_urls.stdout_lines[0] }}"
+    url: "{{ debian_antigravity_urls.stdout_lines[0] }}"
     dest: /tmp/antigravity-ide.tar.gz
     mode: "0644"
 
@@ -44,19 +44,19 @@
     find /tmp/antigravity-ide-extracted -maxdepth 1 -type d -name 'Antigravity IDE*' | head -1
   args:
     executable: /bin/bash
-  register: kubuntu_antigravity_dir
+  register: debian_antigravity_dir
   changed_when: false
 
 - name: Falhar se o diretório extraído não foi encontrado
   ansible.builtin.fail:
     msg: "Falha ao encontrar o diretório extraído do Antigravity IDE."
-  when: kubuntu_antigravity_dir.stdout | trim | length == 0
+  when: debian_antigravity_dir.stdout | trim | length == 0
 
 - name: Publicar o Antigravity IDE em /opt
   ansible.builtin.shell: |
     set -e
     mkdir -p "/opt/Antigravity IDE"
-    cp -a "{{ kubuntu_antigravity_dir.stdout | trim }}"/. "/opt/Antigravity IDE/"
+    cp -a "{{ debian_antigravity_dir.stdout | trim }}"/. "/opt/Antigravity IDE/"
     chmod -R a+rX "/opt/Antigravity IDE"
   args:
     executable: /bin/bash
@@ -72,11 +72,11 @@
 
 - name: Instalar a CLI do Antigravity
   ansible.builtin.shell: |
-    curl -fsSL '{{ kubuntu_antigravity_urls.stdout_lines[1] }}' | bash
+    curl -fsSL '{{ debian_antigravity_urls.stdout_lines[1] }}' | bash
   args:
     executable: /bin/bash
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
+    HOME: "{{ debian_home }}"
   changed_when: false
   failed_when: false

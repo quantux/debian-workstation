@@ -1,6 +1,13 @@
 ---
-# Etapa 04 - Repositório e pacotes NVIDIA Container Toolkit.
-# Em VM/sem GPU NVIDIA, não faz sentido instalar CUDA/toolkit.
+# Etapa 04 - Driver NVIDIA (Debian) + CUDA + Container Toolkit.
+#
+# Modos (debian_nvidia_flavor):
+#   stable      - driver do Debian stable (550.x hoje), máxima estabilidade
+#   backports   - driver/kernel do trixie-backports quando houver versão nova
+#   nvidia-repo - driver mais novo do repositório CUDA da NVIDIA (595.x hoje)
+#
+# Em VM/sem GPU NVIDIA, nada é instalado.
+
 - name: Detectar GPU NVIDIA
   ansible.builtin.shell: |
     set -e
@@ -15,60 +22,101 @@
     fi
   args:
     executable: /bin/bash
-  register: kubuntu_nvidia_gpu
+  register: debian_nvidia_gpu
   changed_when: false
   check_mode: false
 
 - name: Guardar o resultado da detecção de GPU
   ansible.builtin.set_fact:
-    kubuntu_has_nvidia_gpu: "{{ kubuntu_nvidia_gpu.stdout | trim == 'yes' }}"
+    debian_has_nvidia_gpu: "{{ debian_nvidia_gpu.stdout | trim == 'yes' }}"
 
-- name: Configurar o NVIDIA Container Toolkit
-  when: kubuntu_has_nvidia_gpu | bool
+- name: Definir o modo NVIDIA efetivo
+  ansible.builtin.set_fact:
+    debian_nvidia_flavor_effective: "{{ debian_nvidia_flavor | default('stable') }}"
+
+- name: Validar o modo do driver NVIDIA
+  ansible.builtin.assert:
+    that:
+      - debian_nvidia_flavor_effective in ['stable', 'backports', 'nvidia-repo']
+      - debian_os == 'debian' or debian_nvidia_flavor_effective == 'stable'
+    fail_msg: >-
+      debian_nvidia_flavor inválido: {{ debian_nvidia_flavor_effective }}. Use stable,
+      backports ou nvidia-repo (backports/nvidia-repo só no Debian).
+    quiet: true
+  when: debian_has_nvidia_gpu | bool
+
+- name: Configurar o driver NVIDIA
+  when: debian_has_nvidia_gpu | bool
   block:
-    - name: Baixar a chave GPG do NVIDIA Container Toolkit
-      ansible.builtin.get_url:
-        url: https://nvidia.github.io/libnvidia-container/gpgkey
-        dest: /tmp/nvidia-container-toolkit.gpgkey
-        mode: "0644"
-
-    - name: Converter a chave para o keyring do apt
-      ansible.builtin.command:
-        cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg /tmp/nvidia-container-toolkit.gpgkey
-        creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
-
-    - name: Baixar a lista de repositórios do toolkit
-      ansible.builtin.get_url:
-        url: https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
-        dest: /tmp/nvidia-container-toolkit.list
-        mode: "0644"
-
-    - name: Apontar a lista para o keyring baixado
-      ansible.builtin.replace:
-        path: /tmp/nvidia-container-toolkit.list
-        regexp: '^deb https://'
-        replace: 'deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://'
-
-    - name: Instalar a lista de repositórios do toolkit
-      ansible.builtin.copy:
-        src: /tmp/nvidia-container-toolkit.list
-        dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
-        remote_src: true
-        mode: "0644"
-
-    - name: Atualizar o índice do apt
+    - name: Instalar headers do kernel atual (Debian)
       ansible.builtin.apt:
-        update_cache: true
-        cache_valid_time: 0
-
-    - name: Instalar CUDA e o NVIDIA Container Toolkit
-      ansible.builtin.apt:
-        name:
-          - nvidia-cuda-toolkit
-          - nvidia-container-toolkit
+        name: "linux-headers-{{ ansible_facts.kernel }}"
         state: present
+      when: debian_os == 'debian'
+      failed_when: false
+
+    - name: Garantir o firmware NVIDIA (Debian)
+      ansible.builtin.apt:
+        name: firmware-misc-nonfree
+        state: present
+      when: debian_os == 'debian'
+
+    - name: Configurar o driver no modo stable
+      ansible.builtin.include_tasks: stable.yml
+      when: debian_nvidia_flavor_effective == 'stable'
+
+    - name: Configurar o driver no modo backports
+      ansible.builtin.include_tasks: backports.yml
+      when: debian_nvidia_flavor_effective == 'backports'
+
+    - name: Configurar o driver no modo nvidia-repo
+      ansible.builtin.include_tasks: nvidia_repo.yml
+      when: debian_nvidia_flavor_effective == 'nvidia-repo'
+
+    - name: Configurar o NVIDIA DRM para Wayland (Debian)
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/nvidia-wayland.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Necessário para Wayland (KWin) com o driver NVIDIA.
+          options nvidia_drm modeset=1
+      when: debian_os == 'debian'
+
+    - name: Atualizar o initramfs para o NVIDIA DRM
+      ansible.builtin.command: update-initramfs -u
+      changed_when: false
+      when: debian_os == 'debian'
+
+    - name: Verificar o estado do Secure Boot (Debian)
+      ansible.builtin.command: mokutil --sb-state
+      register: debian_secureboot
+      changed_when: false
+      failed_when: false
+      when: debian_os == 'debian'
+
+    - name: Avisar sobre Secure Boot e MOK
+      ansible.builtin.debug:
+        msg: >-
+          ⚠️  Secure Boot está ativo. O módulo NVIDIA só vai carregar depois de
+          inscrever a chave MOK (ou desativar o Secure Boot). Veja
+          `mokutil --sb-state` e o processo de MOK no boot.
+      when:
+        - debian_os == 'debian'
+        - "'SecureBoot enabled' in (debian_secureboot.stdout | default(''))"
+
+    - name: Configurar o NVIDIA Container Toolkit
+      ansible.builtin.include_tasks: toolkit.yml
+
+    - name: Avisar que o driver NVIDIA exige reinício
+      ansible.builtin.debug:
+        msg: >-
+          ℹ️  Driver NVIDIA instalado (modo {{ debian_nvidia_flavor_effective }}).
+          Reinicie e confirme com `nvidia-smi`.
+      when: debian_os == 'debian'
 
 - name: Avisar quando não há GPU NVIDIA
   ansible.builtin.debug:
-    msg: "⚠️  Nenhuma GPU NVIDIA detectada; pulando CUDA e o container toolkit."
-  when: not (kubuntu_has_nvidia_gpu | bool)
+    msg: "⚠️  Nenhuma GPU NVIDIA detectada; pulando driver, CUDA e container toolkit."
+  when: not (debian_has_nvidia_gpu | bool)

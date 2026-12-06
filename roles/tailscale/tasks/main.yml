@@ -3,7 +3,7 @@
 - name: Verificar se o Tailscale já está instalado
   ansible.builtin.stat:
     path: /usr/bin/tailscale
-  register: kubuntu_tailscale_bin
+  register: debian_tailscale_bin
 
 - name: Instalar o Tailscale pelo script oficial
   ansible.builtin.shell: |
@@ -11,4 +11,4 @@
   args:
     executable: /bin/bash
     creates: /usr/bin/tailscale
-  when: not kubuntu_tailscale_bin.stat.exists
+  when: not debian_tailscale_bin.stat.exists

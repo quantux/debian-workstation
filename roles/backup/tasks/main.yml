@@ -3,53 +3,53 @@
 # aplicando as exclusões dos .gitignore de ~/workspace.
 - name: Verificar o repositório restic
   ansible.builtin.stat:
-    path: "{{ kubuntu_restic_repo }}"
-  register: kubuntu_backup_repo
+    path: "{{ debian_restic_repo }}"
+  register: debian_backup_repo
 
 - name: Abortar quando o repositório não existe
   ansible.builtin.fail:
-    msg: "O caminho {{ kubuntu_restic_repo }} não existe."
-  when: not kubuntu_backup_repo.stat.exists
+    msg: "O caminho {{ debian_restic_repo }} não existe."
+  when: not debian_backup_repo.stat.exists
 
 - name: Validar que o caminho é um repositório restic
   ansible.builtin.command:
     argv:
       - restic
       - -r
-      - "{{ kubuntu_restic_repo }}"
+      - "{{ debian_restic_repo }}"
       - cat
       - config
-  environment: "{{ kubuntu_restic_env }}"
-  register: kubuntu_backup_repo_check
+  environment: "{{ debian_restic_env }}"
+  register: debian_backup_repo_check
   changed_when: false
   failed_when: false
 
 - name: Abortar se não for um repositório restic válido
   ansible.builtin.fail:
     msg: >-
-      ❌ {{ kubuntu_restic_repo }} não é um repositório restic válido (ou a
-      senha está incorreta): {{ kubuntu_backup_repo_check.stderr | default('') | trim }}
-  when: kubuntu_backup_repo_check.rc != 0
+      ❌ {{ debian_restic_repo }} não é um repositório restic válido (ou a
+      senha está incorreta): {{ debian_backup_repo_check.stderr | default('') | trim }}
+  when: debian_backup_repo_check.rc != 0
 
 - name: Verificar o comando restic
   ansible.builtin.command: restic version
-  register: kubuntu_backup_restic_version
+  register: debian_backup_restic_version
   changed_when: false
 
 - name: Mostrar a versão do restic
   ansible.builtin.debug:
-    msg: "{{ kubuntu_backup_restic_version.stdout_lines | default([]) }}"
+    msg: "{{ debian_backup_restic_version.stdout_lines | default([]) }}"
 
 - name: Escolher o arquivo de exclusões
   ansible.builtin.set_fact:
-    kubuntu_backup_exclude_file: >-
-      {{ (kubuntu_home ~ '/.custom/kubuntu-workstation/ignore-files')
-         if ((kubuntu_home ~ '/.custom/kubuntu-workstation/ignore-files') is file)
+    debian_backup_exclude_file: >-
+      {{ (debian_home ~ '/.custom/debian-workstation/ignore-files')
+         if ((debian_home ~ '/.custom/debian-workstation/ignore-files') is file)
          else (playbook_dir ~ '/ignore-files') }}
 
 - name: Verificar se a sessão Plasma está ativa
   ansible.builtin.command: pgrep -x plasmashell
-  register: kubuntu_backup_plasma
+  register: debian_backup_plasma
   changed_when: false
   failed_when: false
 
@@ -59,8 +59,8 @@
       ⚠️  Sessão Plasma ativa: feche os aplicativos e, de preferência, faça
       logout antes do backup. As configurações do Plasma são gravadas ao sair.
   when:
-    - kubuntu_backup_plasma.rc == 0
-    - not (kubuntu_backup_yes | bool)
+    - debian_backup_plasma.rc == 0
+    - not (debian_backup_yes | bool)
 
 - name: Sincronizar os buffers antes de ler os arquivos
   ansible.builtin.command: sync
@@ -68,38 +68,38 @@
 
 - name: Criar o diretório de estado do wallpaper
   ansible.builtin.file:
-    path: "{{ kubuntu_home }}/.config/kubuntu-workstation"
+    path: "{{ debian_home }}/.config/debian-workstation"
     state: directory
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0755"
 
 - name: Registrar o wallpaper em uso
   ansible.builtin.shell: |
     qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
       'var c=desktops()[0]; c.currentConfigGroup=["Wallpaper",c.wallpaperPlugin,"General"]; print(c.readConfig("Image"));' \
-      > "{{ kubuntu_home }}/.config/kubuntu-workstation/wallpaper" 2>/dev/null || true
+      > "{{ debian_home }}/.config/debian-workstation/wallpaper" 2>/dev/null || true
   args:
     executable: /bin/bash
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
   changed_when: false
   failed_when: false
 
 - name: Verificar o compose dos containers
   ansible.builtin.stat:
-    path: "{{ kubuntu_docker_compose }}"
-  register: kubuntu_backup_compose
+    path: "{{ debian_docker_compose }}"
+  register: debian_backup_compose
 
 - name: Parar os containers com docker compose
   ansible.builtin.command:
-    argv: [docker, compose, -f, "{{ kubuntu_docker_compose }}", down]
+    argv: [docker, compose, -f, "{{ debian_docker_compose }}", down]
   changed_when: true
   failed_when: false
-  when: kubuntu_backup_compose.stat.exists
+  when: debian_backup_compose.stat.exists
 
 - name: Fazer o backup e religar os containers
   block:
@@ -107,7 +107,7 @@
       ansible.builtin.shell: |
         set -euo pipefail
 
-        BACKUP_PATHS=("{{ kubuntu_home }}")
+        BACKUP_PATHS=("{{ debian_home }}")
         for p in /etc/xdg /etc/sddm.conf /etc/sddm.conf.d \
                  /etc/default/keyboard /etc/environment /etc/machine-id \
                  /var/lib/tailscale; do
@@ -115,7 +115,7 @@
         done
 
         # --- Exclusões automáticas dos .gitignore dos projetos em ~/workspace ---
-        WORKSPACE_DIR="{{ kubuntu_home }}/workspace"
+        WORKSPACE_DIR="{{ debian_home }}/workspace"
         GIT_EXCLUDES=()
 
         restic_escape_pattern() {
@@ -170,22 +170,22 @@
           echo "Excluindo $GIT_COUNT caminho(s) ignorado(s) pelo git em $WORKSPACE_DIR."
         fi
 
-        echo "Iniciando backup com Restic no repositório: {{ kubuntu_restic_repo }}"
-        restic -r "{{ kubuntu_restic_repo }}" backup "${BACKUP_PATHS[@]}" \
-          --exclude-file="{{ kubuntu_backup_exclude_file }}" \
+        echo "Iniciando backup com Restic no repositório: {{ debian_restic_repo }}"
+        restic -r "{{ debian_restic_repo }}" backup "${BACKUP_PATHS[@]}" \
+          --exclude-file="{{ debian_backup_exclude_file }}" \
           "${GIT_EXCLUDES[@]}" -vv \
-          --tag "{{ kubuntu_restic_tag }}" --tag kubuntu
+          --tag "{{ debian_restic_tag }}" --tag debian
       args:
         executable: /bin/bash
-      environment: "{{ kubuntu_restic_env }}"
+      environment: "{{ debian_restic_env }}"
       changed_when: true
   always:
     - name: Subir os containers novamente
       ansible.builtin.command:
-        argv: "{{ ['docker', 'compose', '-f', kubuntu_docker_compose, 'up', '-d'] + kubuntu_docker_services }}"
+        argv: "{{ ['docker', 'compose', '-f', debian_docker_compose, 'up', '-d'] + debian_docker_services }}"
       changed_when: true
       failed_when: false
-      when: kubuntu_backup_compose.stat.exists
+      when: debian_backup_compose.stat.exists
 
 - name: Backup concluído
   ansible.builtin.debug:

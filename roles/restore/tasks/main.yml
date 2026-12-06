@@ -7,45 +7,45 @@
 
 - name: Revalidar o repositório antes de restaurar
   ansible.builtin.stat:
-    path: "{{ kubuntu_restic_repo }}"
-  register: kubuntu_restore_repo
-  when: kubuntu_restore | bool
+    path: "{{ debian_restic_repo }}"
+  register: debian_restore_repo
+  when: debian_restore | bool
 
 - name: Abortar se o repositório desapareceu
   ansible.builtin.fail:
-    msg: "Repositório restic não encontrado em {{ kubuntu_restic_repo }}."
+    msg: "Repositório restic não encontrado em {{ debian_restic_repo }}."
   when:
-    - kubuntu_restore | bool
-    - not kubuntu_restore_repo.stat.exists
+    - debian_restore | bool
+    - not debian_restore_repo.stat.exists
 
 # ~/.postinstall era o estado do antigo recover.sh (marcadores/logs). O Ansible
 # não usa esse diretório; a exclusão serve apenas para snapshots antigos não o
 # reintroduzirem no restore.
 - name: Definir as exclusões do restore
   ansible.builtin.set_fact:
-    kubuntu_restore_excludes: >-
-      {{ [kubuntu_home ~ '/.postinstall', kubuntu_home ~ '/.postinstall/*']
+    debian_restore_excludes: >-
+      {{ [debian_home ~ '/.postinstall', debian_home ~ '/.postinstall/*']
          + ([playbook_dir, playbook_dir ~ '/*']
-            if (kubuntu_restore_keep_repo | default(true) | bool) else []) }}
-  when: kubuntu_restore | bool
+            if (debian_restore_keep_repo | default(true) | bool) else []) }}
+  when: debian_restore | bool
 
 - name: Montar os argumentos do restore
   ansible.builtin.set_fact:
-    kubuntu_restore_argv: >-
-      {{ [kubuntu_restic_path, '-r', kubuntu_restic_repo, 'restore', 'latest',
-          '--target', '/', '--tag', kubuntu_restic_tag]
-         + (kubuntu_restore_excludes
+    debian_restore_argv: >-
+      {{ [debian_restic_path, '-r', debian_restic_repo, 'restore', 'latest',
+          '--target', '/', '--tag', debian_restic_tag]
+         + (debian_restore_excludes
             | map('regex_replace', '^', '--exclude=') | list) }}
-  when: kubuntu_restore | bool
+  when: debian_restore | bool
 
 - name: Restaurar o snapshot mais recente diretamente para /
   ansible.builtin.command:
-    argv: "{{ kubuntu_restore_argv }}"
-  environment: "{{ kubuntu_restic_env }}"
+    argv: "{{ debian_restore_argv }}"
+  environment: "{{ debian_restic_env }}"
   changed_when: true
-  when: kubuntu_restore | bool
+  when: debian_restore | bool
 
 - name: Avisar quando o restore foi pulado
   ansible.builtin.debug:
-    msg: "Restauração via restic pulada; mantendo os dados já presentes em {{ kubuntu_home }}."
-  when: not (kubuntu_restore | bool)
+    msg: "Restauração via restic pulada; mantendo os dados já presentes em {{ debian_home }}."
+  when: not (debian_restore | bool)

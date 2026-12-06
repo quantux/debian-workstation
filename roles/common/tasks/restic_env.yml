@@ -3,35 +3,35 @@
 # valor, para não sobrescrever um RESTIC_PASSWORD_FILE/COMMAND com string vazia.
 - name: Iniciar o ambiente de senha do restic
   ansible.builtin.set_fact:
-    kubuntu_restic_env: {}
+    debian_restic_env: {}
 
 - name: Usar a senha digitada no prompt
   ansible.builtin.set_fact:
-    kubuntu_restic_env: "{{ kubuntu_restic_env | combine({'RESTIC_PASSWORD': kubuntu_restic_password}) }}"
-  when: kubuntu_restic_password | default('') | length > 0
+    debian_restic_env: "{{ debian_restic_env | combine({'RESTIC_PASSWORD': debian_restic_password}) }}"
+  when: debian_restic_password | default('') | length > 0
   no_log: true
 
 - name: Usar RESTIC_PASSWORD do ambiente, se não houve prompt
   ansible.builtin.set_fact:
-    kubuntu_restic_env: "{{ kubuntu_restic_env | combine({'RESTIC_PASSWORD': lookup('env', 'RESTIC_PASSWORD')}) }}"
+    debian_restic_env: "{{ debian_restic_env | combine({'RESTIC_PASSWORD': lookup('env', 'RESTIC_PASSWORD')}) }}"
   when:
-    - kubuntu_restic_password | default('') | length == 0
+    - debian_restic_password | default('') | length == 0
     - lookup('env', 'RESTIC_PASSWORD') | length > 0
   no_log: true
 
 - name: Usar RESTIC_PASSWORD_FILE do ambiente
   ansible.builtin.set_fact:
-    kubuntu_restic_env: "{{ kubuntu_restic_env | combine({'RESTIC_PASSWORD_FILE': lookup('env', 'RESTIC_PASSWORD_FILE')}) }}"
+    debian_restic_env: "{{ debian_restic_env | combine({'RESTIC_PASSWORD_FILE': lookup('env', 'RESTIC_PASSWORD_FILE')}) }}"
   when:
-    - kubuntu_restic_password | default('') | length == 0
+    - debian_restic_password | default('') | length == 0
     - lookup('env', 'RESTIC_PASSWORD') | length == 0
     - lookup('env', 'RESTIC_PASSWORD_FILE') | length > 0
 
 - name: Usar RESTIC_PASSWORD_COMMAND do ambiente
   ansible.builtin.set_fact:
-    kubuntu_restic_env: "{{ kubuntu_restic_env | combine({'RESTIC_PASSWORD_COMMAND': lookup('env', 'RESTIC_PASSWORD_COMMAND')}) }}"
+    debian_restic_env: "{{ debian_restic_env | combine({'RESTIC_PASSWORD_COMMAND': lookup('env', 'RESTIC_PASSWORD_COMMAND')}) }}"
   when:
-    - kubuntu_restic_password | default('') | length == 0
+    - debian_restic_password | default('') | length == 0
     - lookup('env', 'RESTIC_PASSWORD') | length == 0
     - lookup('env', 'RESTIC_PASSWORD_FILE') | length == 0
     - lookup('env', 'RESTIC_PASSWORD_COMMAND') | length > 0
@@ -41,4 +41,4 @@
     msg: >-
       Nenhuma senha do restic disponível. Digite a senha no prompt ou defina
       RESTIC_PASSWORD_FILE/RESTIC_PASSWORD_COMMAND antes de executar.
-  when: kubuntu_restic_env | length == 0
+  when: debian_restic_env | length == 0

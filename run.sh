@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wrapper de operação do kubuntu-workstation (equivalente ao run.sh do genesis).
+# Wrapper de operação do debian-workstation (equivalente ao run.sh do genesis).
 #
 # Uso:
 #   ./run.sh                         # restauração completa (site.yml)
@@ -14,28 +14,30 @@
 #   ./run.sh site --tags docker
 #
 # Variáveis de ambiente:
-#   KUBUNTU_RESTORE=s|n   responde ao prompt do restore (evita a pergunta)
-#   KUBUNTU_TAGS=...      atalho para --tags
-#   KUBUNTU_FORCE=1       força downloads/reinstalações (-e kubuntu_force=true)
-#   KUBUNTU_LOG_DIR=...   diretório de logs (padrão /var/log/kubuntu-workstation)
+#   DEBIAN_RESTORE=s|n   responde ao prompt do restore (evita a pergunta)
+#   DEBIAN_TAGS=...      atalho para --tags
+#   DEBIAN_FORCE=1       força downloads/reinstalações (-e debian_force=true)
+#   DEBIAN_NVIDIA_FLAVOR=stable|backports|nvidia-repo
+#                         escolhe o driver NVIDIA sem prompt
+#   DEBIAN_LOG_DIR=...   diretório de logs (padrão /var/log/debian-workstation)
 #   RESTIC_PASSWORD_FILE / RESTIC_PASSWORD_COMMAND / RESTIC_PASSWORD
 #                         senha do restic sem prompt (repassada ao playbook)
 #
 # O playbook usa become/sudo, então o wrapper se reexecuta como root e mantém o
 # ambiente. SUDO_USER é preservado de propósito: é por ele que o playbook
-# descobre o usuário humano (kubuntu_user/kubuntu_home).
+# descobre o usuário humano (debian_user/debian_home).
 set -euo pipefail
 
 SELF="$(readlink -f "$0")"
 ROOT="$(cd "$(dirname "$SELF")" && pwd)"
 
 if [ "${EUID}" -ne 0 ]; then
-  if command -v sudo >/dev/null 2>&1; then
+  if command -v sudo >/dev/null 2>&1 && sudo -v >/dev/null; then
     exec sudo -E bash "$SELF" "$@"
   fi
   if command -v su >/dev/null 2>&1 && [ -t 0 ]; then
-    echo "[run] sudo ausente; pedindo senha de root via su" >&2
-    exec su -c "$(printf '%q ' bash "$SELF" "$@")" root
+    echo "[run] sudo indisponível; pedindo senha de root via su" >&2
+    exec su -m -c "$(printf '%q ' bash "$SELF" "$@")" root
   fi
   echo "[run] rode como root:" >&2
   echo "  su -" >&2
@@ -50,7 +52,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PYTHONDONTWRITEBYTECODE=1
 export DEBIAN_FRONTEND=noninteractive
 
-LOGDIR="${KUBUNTU_LOG_DIR:-/var/log/kubuntu-workstation}"
+LOGDIR="${DEBIAN_LOG_DIR:-/var/log/debian-workstation}"
 mkdir -p "$LOGDIR"
 TS="$(date +%Y%m%d-%H%M%S)"
 BOOTLOG="$LOGDIR/run-$TS.log"
@@ -75,10 +77,16 @@ if [ ! -f ansible.cfg ] || [ ! -f site.yml ]; then
   exit 1
 fi
 
-# Instala o Ansible se o host novo ainda não tiver (Kubuntu/Ubuntu).
+# Instala o Ansible se o host novo ainda não tiver (Debian).
 if ! command -v ansible-playbook >/dev/null 2>&1; then
   echo "[run] ansible-playbook ausente; instalando via apt..."
   export DEBIAN_FRONTEND=noninteractive
+  # Instalações via DVD deixam uma fonte cdrom:// que quebra apt-get update.
+  if [ -f /etc/apt/sources.list ] && grep -qE '^deb cdrom:' /etc/apt/sources.list; then
+    cp -a /etc/apt/sources.list "/etc/apt/sources.list.bak-$(date +%Y%m%d-%H%M%S)"
+    sed -i '/^deb cdrom:/d' /etc/apt/sources.list
+    echo "[run] fonte de CD-ROM removida do sources.list"
+  fi
   apt-get update
   if ! apt-get install -y --no-install-recommends ansible-core; then
     echo "[run] ansible-core indisponível; tentando o pacote ansible..."
@@ -151,12 +159,16 @@ esac
 # ---------------------------------------------------------------------------
 ENV_ARGS=()
 
-if [ -n "${KUBUNTU_TAGS:-}" ]; then
-  ENV_ARGS+=(--tags "$KUBUNTU_TAGS")
+if [ -n "${DEBIAN_TAGS:-}" ]; then
+  ENV_ARGS+=(--tags "$DEBIAN_TAGS")
 fi
 
-if [ -n "${KUBUNTU_FORCE:-}" ]; then
-  ENV_ARGS+=(-e "kubuntu_force=true")
+if [ -n "${DEBIAN_FORCE:-}" ]; then
+  ENV_ARGS+=(-e "debian_force=true")
+fi
+
+if [ -n "${DEBIAN_NVIDIA_FLAVOR:-}" ]; then
+  ENV_ARGS+=(-e "debian_nvidia_flavor=${DEBIAN_NVIDIA_FLAVOR}")
 fi
 
 # Senha vinda do ambiente/arquivo: define a variável vazia para o vars_prompt
@@ -164,7 +176,7 @@ fi
 if [ -n "${RESTIC_PASSWORD_FILE:-}" ] || \
    [ -n "${RESTIC_PASSWORD_COMMAND:-}" ] || \
    [ -n "${RESTIC_PASSWORD:-}" ]; then
-  ENV_ARGS+=(-e "kubuntu_restic_password=")
+  ENV_ARGS+=(-e "debian_restic_password=")
 fi
 
 # Execuções parciais/check/list não devem parar no prompt do restore nem no da
@@ -172,14 +184,17 @@ fi
 # backup.yml valida a senha mesmo em --check.
 case "$CMD" in
   check|tags|list-tags|list-tasks)
-    if [ -z "${KUBUNTU_RESTORE:-}" ]; then
-      ENV_ARGS+=(-e "kubuntu_restore_prompt=n" -e "kubuntu_restic_password=")
+    if [ -z "${DEBIAN_RESTORE:-}" ]; then
+      ENV_ARGS+=(-e "debian_restore_prompt=n" -e "debian_restic_password=")
+    fi
+    if [ -z "${DEBIAN_NVIDIA_FLAVOR:-}" ]; then
+      ENV_ARGS+=(-e "debian_nvidia_flavor=stable")
     fi
     ;;
 esac
 
-if [ -n "${KUBUNTU_RESTORE:-}" ] && [ "$PLAYBOOK" = "site.yml" ]; then
-  ENV_ARGS+=(-e "kubuntu_restore_prompt=${KUBUNTU_RESTORE}")
+if [ -n "${DEBIAN_RESTORE:-}" ] && [ "$PLAYBOOK" = "site.yml" ]; then
+  ENV_ARGS+=(-e "debian_restore_prompt=${DEBIAN_RESTORE}")
 fi
 
 echo "[run] playbook: $PLAYBOOK ${EXTRA[*]:-} ${ENV_ARGS[*]:-} $*"

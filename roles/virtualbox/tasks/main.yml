@@ -17,8 +17,8 @@
     dest: /etc/apt/sources.list.d/virtualbox.list
     mode: "0644"
     content: |
-      deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox-2016.gpg] https://download.virtualbox.org/virtualbox/debian {{ kubuntu_codename }} contrib
-  when: kubuntu_codename | length > 0
+      deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox-2016.gpg] https://download.virtualbox.org/virtualbox/debian {{ debian_codename }} contrib
+  when: debian_codename | length > 0
 
 # O repositório da Oracle pode ainda não ter pacotes para codenames recentes;
 # um erro aqui não deve derrubar a etapa.
@@ -27,13 +27,13 @@
     update_cache: true
     cache_valid_time: 0
   ignore_errors: true
-  when: kubuntu_codename | length > 0
+  when: debian_codename | length > 0
 
 - name: Escolher o pacote do VirtualBox
   ansible.builtin.shell: |
     set -u
     pkg=""
-    if [ -n "{{ kubuntu_codename }}" ]; then
+    if [ -n "{{ debian_codename }}" ]; then
       latest="$(curl -fsSL https://download.virtualbox.org/virtualbox/LATEST.TXT 2>/dev/null | cut -d. -f1-2 || true)"
       [ -n "$latest" ] && pkg="virtualbox-$latest"
       if [ -z "$pkg" ] || ! apt-cache show "$pkg" >/dev/null 2>&1; then
@@ -46,14 +46,23 @@
     printf '%s\n' "$pkg"
   args:
     executable: /bin/bash
-  register: kubuntu_vbox_pkg
+  register: debian_vbox_pkg
   changed_when: false
 
 - name: Avisar qual pacote do VirtualBox será usado
   ansible.builtin.debug:
-    msg: "VirtualBox: {{ kubuntu_vbox_pkg.stdout | trim }}"
+    msg: "VirtualBox: {{ debian_vbox_pkg.stdout | trim }}"
+
+# O pacote Oracle usa DKMS; sem os headers do kernel em execução a instalação
+# pode falhar no pós-install. Em Debian, instala o pacote correspondente.
+- name: Instalar headers do kernel atual (Debian)
+  ansible.builtin.apt:
+    name: "linux-headers-{{ ansible_facts.kernel }}"
+    state: present
+  when: debian_os == 'debian'
+  failed_when: false
 
 - name: Instalar o VirtualBox
   ansible.builtin.apt:
-    name: "{{ kubuntu_vbox_pkg.stdout | trim }}"
+    name: "{{ debian_vbox_pkg.stdout | trim }}"
     state: present

@@ -3,7 +3,7 @@
 - name: Verificar se o scrcpy já está instalado
   ansible.builtin.stat:
     path: /usr/local/bin/scrcpy
-  register: kubuntu_scrcpy_installed
+  register: debian_scrcpy_installed
 
 - name: Descobrir a release mais recente do scrcpy
   ansible.builtin.shell: |
@@ -18,36 +18,36 @@
     printf '%s\n' "$url"
   args:
     executable: /bin/bash
-  register: kubuntu_scrcpy_url
+  register: debian_scrcpy_url
   changed_when: false
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists
 
 - name: Falhar se o link do scrcpy não foi encontrado
   ansible.builtin.fail:
     msg: "Falha ao obter o link do scrcpy."
   when:
-    - kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
-    - kubuntu_scrcpy_url.stdout | trim | length == 0
+    - debian_force | bool or not debian_scrcpy_installed.stat.exists
+    - debian_scrcpy_url.stdout | trim | length == 0
 
 - name: Baixar o scrcpy
   ansible.builtin.get_url:
-    url: "{{ kubuntu_scrcpy_url.stdout | trim }}"
+    url: "{{ debian_scrcpy_url.stdout | trim }}"
     dest: /tmp/scrcpy.tar.gz
     mode: "0644"
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists
 
 - name: Preparar o diretório de extração do scrcpy
   ansible.builtin.file:
     path: /tmp/scrcpy
     state: absent
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists
 
 - name: Criar o diretório de extração do scrcpy
   ansible.builtin.file:
     path: /tmp/scrcpy
     state: directory
     mode: "0755"
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists
 
 - name: Extrair o scrcpy
   ansible.builtin.unarchive:
@@ -57,7 +57,7 @@
     extra_opts:
       - --strip-components=1
     creates: /tmp/scrcpy/scrcpy
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists
 
 - name: Instalar os binários do scrcpy
   ansible.builtin.command: "install -m 755 /tmp/scrcpy/{{ item }} /usr/local/bin/{{ item }}"
@@ -65,4 +65,4 @@
     - scrcpy
     - scrcpy-server
   changed_when: true
-  when: kubuntu_force | bool or not kubuntu_scrcpy_installed.stat.exists
+  when: debian_force | bool or not debian_scrcpy_installed.stat.exists

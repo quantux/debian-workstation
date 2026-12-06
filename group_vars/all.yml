@@ -1,35 +1,52 @@
 ---
 # Repositório restic e tag usada pelo restore/backup.
-kubuntu_restic_repo: /media/restic/restic_notebook_repo
-kubuntu_restic_tag: mths
+debian_restic_repo: /media/restic/restic_notebook_repo
+debian_restic_tag: mths
 
-# Ao restaurar o snapshot, preserve o checkout atual do kubuntu-workstation
+# Ao restaurar o snapshot, preserve o checkout atual do debian-workstation
 # (evita sobrescrever o próprio repositório, incluindo .git). Defina como false
 # se quiser restaurar também a cópia que está no snapshot.
-kubuntu_restore_keep_repo: true
+debian_restore_keep_repo: true
 
 # Caminho do compose com os containers do dia a dia.
-kubuntu_docker_compose: "{{ kubuntu_home }}/.custom/docker-apps/docker-compose.yml"
-kubuntu_docker_services:
+debian_docker_compose: "{{ debian_home }}/.custom/docker-apps/docker-compose.yml"
+debian_docker_services:
   - stirling-pdf
   - ollama
 
 # Documentos pessoais usados por etapas específicas.
-kubuntu_caddy_cert: "{{ kubuntu_home }}/Dropbox/Áreas/Família/Matheus/Tecnologia/Certificados Digitais/Certificado Notesnook Caddy.crt"
+debian_caddy_cert: "{{ debian_home }}/Dropbox/Áreas/Família/Matheus/Tecnologia/Certificados Digitais/Certificado Notesnook Caddy.crt"
 
 # Reprocessar downloads/instaladores mesmo que a versão atual exista.
-kubuntu_force: false
+debian_force: false
 
 # RustDesk: release oficial pinada (não há repositório APT oficial).
-kubuntu_rustdesk_version: "1.5.1"
-kubuntu_rustdesk_sha256: "b5d682ad90cb7571ecbdbf26eef58d3c4514e726a74ef6d08ce3f0b114ef0bd9"
+debian_rustdesk_version: "1.5.1"
+debian_rustdesk_sha256: "b5d682ad90cb7571ecbdbf26eef58d3c4514e726a74ef6d08ce3f0b114ef0bd9"
 
 # Rede: faixa da LAN principal liberada para o Direct IP do RustDesk.
-kubuntu_rustdesk_lan: 192.168.1.0/24
+debian_rustdesk_lan: 192.168.1.0/24
 
-# Backup interativo: use -e kubuntu_backup_yes=true para não perguntar.
-kubuntu_backup_yes: false
+debian_docker_distro: "{{ 'debian' if debian_os == 'debian' else 'ubuntu' }}"
+
+# Garantir que o usuário humano entre no grupo sudo (Debian).
+debian_grant_sudo: true
+
+# Driver NVIDIA (Debian): stable | backports | nvidia-repo.
+# O site.yml pergunta no modo interativo; em automação use
+# -e debian_nvidia_flavor=... ou DEBIAN_NVIDIA_FLAVOR=...
+#   stable      = nvidia-driver do Debian stable (550.x hoje)
+#   backports   = nvidia-driver do trixie-backports (hoje ainda 550.x)
+#   nvidia-repo = driver mais novo do repositório CUDA da NVIDIA (595.x hoje)
+debian_nvidia_backports_suite: "{{ debian_codename }}-backports"
+debian_nvidia_backports_kernel: false
+debian_nvidia_repo_url: "https://developer.download.nvidia.com/compute/cuda/repos/debian{{ ansible_facts.distribution_major_version }}/x86_64"
+debian_nvidia_repo_driver_version: "595.112.07-1"
+debian_nvidia_repo_cuda_package: cuda-toolkit-13-5
+
+# Backup interativo: use -e debian_backup_yes=true para não perguntar.
+debian_backup_yes: false
 
 # Flatpak: por padrão, tenta de novo os apps que falharam e apenas avisa se
 # continuarem falhando. Defina true para abortar o play em caso de falha.
-kubuntu_flatpak_fail_on_error: false
+debian_flatpak_fail_on_error: false

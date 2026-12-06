@@ -4,13 +4,13 @@
 # no mesmo local; nunca remove o último painel; não cria painéis.
 - name: Verificar se o qdbus6 está disponível
   ansible.builtin.shell: command -v qdbus6
-  register: kubuntu_qdbus6
+  register: debian_qdbus6
   changed_when: false
   failed_when: false
 
 - name: Escrever o script de ajuste dos painéis
   ansible.builtin.copy:
-    dest: /tmp/kubuntu-plasma-panels.js
+    dest: /tmp/debian-plasma-panels.js
     mode: "0644"
     content: |
       var n = (typeof screenCount === "number") ? screenCount : -1;
@@ -83,32 +83,32 @@
 
 - name: Ajustar os painéis do Plasma
   ansible.builtin.shell: |
-    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat /tmp/kubuntu-plasma-panels.js)"
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat /tmp/debian-plasma-panels.js)"
   args:
     executable: /bin/bash
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
-  register: kubuntu_plasma_panels
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+  register: debian_plasma_panels
   changed_when: >-
-    kubuntu_plasma_panels.rc | default(1) == 0
-    and 'removidos=[]' not in kubuntu_plasma_panels.stdout
+    debian_plasma_panels.rc | default(1) == 0
+    and 'removidos=[]' not in debian_plasma_panels.stdout
   failed_when: false
-  when: kubuntu_qdbus6.rc == 0
+  when: debian_qdbus6.rc == 0
 
 - name: Mostrar o resultado do ajuste dos painéis
   ansible.builtin.debug:
-    msg: "{{ kubuntu_plasma_panels.stdout_lines | default([]) }}"
-  when: kubuntu_qdbus6.rc == 0
+    msg: "{{ debian_plasma_panels.stdout_lines | default([]) }}"
+  when: debian_qdbus6.rc == 0
 
 - name: Avisar quando o Plasma não está disponível
   ansible.builtin.debug:
     msg: "⚠️  Sessão Plasma indisponível ou qdbus6 ausente; ajuste de painéis pulado."
-  when: kubuntu_qdbus6.rc != 0
+  when: debian_qdbus6.rc != 0
 
 - name: Remover o script temporário dos painéis
   ansible.builtin.file:
-    path: /tmp/kubuntu-plasma-panels.js
+    path: /tmp/debian-plasma-panels.js
     state: absent

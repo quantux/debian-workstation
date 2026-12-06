@@ -21,31 +21,31 @@
     echo root
   args:
     executable: /bin/bash
-  register: kubuntu_user_raw
+  register: debian_user_raw
   changed_when: false
   check_mode: false
 
 - name: Ler o usuário no banco de contas
   ansible.builtin.getent:
     database: passwd
-    key: "{{ kubuntu_user_raw.stdout | trim }}"
+    key: "{{ debian_user_raw.stdout | trim }}"
 
 - name: Definir fatos do usuário
   ansible.builtin.set_fact:
-    kubuntu_user: "{{ kubuntu_user_raw.stdout | trim }}"
-    kubuntu_home: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][4] }}"
-    kubuntu_uid: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][1] }}"
-    kubuntu_gid: "{{ getent_passwd[kubuntu_user_raw.stdout | trim][2] }}"
+    debian_user: "{{ debian_user_raw.stdout | trim }}"
+    debian_home: "{{ getent_passwd[debian_user_raw.stdout | trim][4] }}"
+    debian_uid: "{{ getent_passwd[debian_user_raw.stdout | trim][1] }}"
+    debian_gid: "{{ getent_passwd[debian_user_raw.stdout | trim][2] }}"
 
 - name: Exigir um usuário humano (não root)
   ansible.builtin.assert:
     that:
-      - kubuntu_user != 'root'
-      - kubuntu_home is defined
-      - kubuntu_home | length > 0
+      - debian_user != 'root'
+      - debian_home is defined
+      - debian_home | length > 0
     fail_msg: >-
       Não encontrei um usuário humano (uid >= 1000). Execute o playbook a partir
       da conta do usuário (com sudo/become), não como root direto. Para forçar,
-      use -e kubuntu_allow_root=true e ajuste kubuntu_user/kubuntu_home.
+      use -e debian_allow_root=true e ajuste debian_user/debian_home.
     quiet: true
-  when: not (kubuntu_allow_root | default(false) | bool)
+  when: not (debian_allow_root | default(false) | bool)

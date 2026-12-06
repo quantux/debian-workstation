@@ -6,30 +6,30 @@
 # de reiniciar o serviço.
 - name: Definir os caminhos do SSH
   ansible.builtin.set_fact:
-    kubuntu_sshd_src: "{{ kubuntu_home }}/.ssh/sshd_custom.conf"
-    kubuntu_sshd_dst: /etc/ssh/sshd_config.d/sshd_custom.conf
-    kubuntu_sshd_main: /etc/ssh/sshd_config
+    debian_sshd_src: "{{ debian_home }}/.ssh/sshd_custom.conf"
+    debian_sshd_dst: /etc/ssh/sshd_config.d/sshd_custom.conf
+    debian_sshd_main: /etc/ssh/sshd_config
 
 - name: Verificar a configuração personalizada no backup
   ansible.builtin.stat:
-    path: "{{ kubuntu_sshd_src }}"
-  register: kubuntu_sshd_src_stat
+    path: "{{ debian_sshd_src }}"
+  register: debian_sshd_src_stat
 
 - name: Verificar se o sshd está instalado
   ansible.builtin.shell: command -v sshd
-  register: kubuntu_sshd_bin
+  register: debian_sshd_bin
   changed_when: false
   failed_when: false
 
 - name: Avisar quando não há configuração personalizada
   ansible.builtin.debug:
-    msg: "⚠️  {{ kubuntu_sshd_src }} não encontrado; pulando configuração personalizada."
-  when: not kubuntu_sshd_src_stat.stat.exists
+    msg: "⚠️  {{ debian_sshd_src }} não encontrado; pulando configuração personalizada."
+  when: not debian_sshd_src_stat.stat.exists
 
 - name: Aplicar a configuração personalizada do SSH
   when:
-    - kubuntu_sshd_src_stat.stat.exists
-    - kubuntu_sshd_bin.rc == 0
+    - debian_sshd_src_stat.stat.exists
+    - debian_sshd_bin.rc == 0
   block:
     - name: Garantir o diretório de drop-ins do SSH
       ansible.builtin.file:
@@ -41,7 +41,7 @@
 
     - name: Garantir o Include no topo do sshd_config
       ansible.builtin.lineinfile:
-        path: "{{ kubuntu_sshd_main }}"
+        path: "{{ debian_sshd_main }}"
         line: "Include /etc/ssh/sshd_config.d/*.conf"
         insertbefore: BOF
         regexp: '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf([[:space:]]|$)'
@@ -50,28 +50,28 @@
 
     - name: Verificar se existe um drop-in anterior
       ansible.builtin.stat:
-        path: "{{ kubuntu_sshd_dst }}"
-      register: kubuntu_sshd_dst_stat
+        path: "{{ debian_sshd_dst }}"
+      register: debian_sshd_dst_stat
 
     - name: Guardar o drop-in anterior quando for diferente
       ansible.builtin.copy:
-        src: "{{ kubuntu_sshd_dst }}"
-        dest: "{{ kubuntu_sshd_dst }}.bak.{{ ansible_date_time.iso8601_basic_short }}"
+        src: "{{ debian_sshd_dst }}"
+        dest: "{{ debian_sshd_dst }}.bak.{{ ansible_date_time.iso8601_basic_short }}"
         remote_src: true
         mode: preserve
       when:
-        - kubuntu_sshd_dst_stat.stat.exists
-        - kubuntu_sshd_src_stat.stat.checksum != kubuntu_sshd_dst_stat.stat.checksum
+        - debian_sshd_dst_stat.stat.exists
+        - debian_sshd_src_stat.stat.checksum != debian_sshd_dst_stat.stat.checksum
 
     - name: Instalar o drop-in personalizado
       ansible.builtin.copy:
-        src: "{{ kubuntu_sshd_src }}"
-        dest: "{{ kubuntu_sshd_dst }}"
+        src: "{{ debian_sshd_src }}"
+        dest: "{{ debian_sshd_dst }}"
         remote_src: true
         owner: root
         group: root
         mode: "0644"
-      register: kubuntu_sshd_copy
+      register: debian_sshd_copy
       notify: Restart ssh
 
     - name: Garantir o diretório de privilégio do sshd
@@ -88,21 +88,21 @@
 
     - name: Validar a configuração do sshd
       ansible.builtin.command: sshd -t
-      register: kubuntu_sshd_test
+      register: debian_sshd_test
       changed_when: false
       failed_when: false
 
     - name: Reverter quando a configuração for inválida
-      when: kubuntu_sshd_test.rc != 0
+      when: debian_sshd_test.rc != 0
       block:
         - name: Restaurar o drop-in anterior
           ansible.builtin.shell: |
             set -e
-            last="$(ls -1t "{{ kubuntu_sshd_dst }}".bak.* 2>/dev/null | head -n1 || true)"
+            last="$(ls -1t "{{ debian_sshd_dst }}".bak.* 2>/dev/null | head -n1 || true)"
             if [ -n "$last" ]; then
-              install -o root -g root -m 644 "$last" "{{ kubuntu_sshd_dst }}"
+              install -o root -g root -m 644 "$last" "{{ debian_sshd_dst }}"
             else
-              rm -f "{{ kubuntu_sshd_dst }}"
+              rm -f "{{ debian_sshd_dst }}"
             fi
           args:
             executable: /bin/bash
@@ -111,16 +111,16 @@
         - name: Falhar a etapa de SSH
           ansible.builtin.fail:
             msg: >-
-              Configuração inválida; revertendo {{ kubuntu_sshd_dst }}.
-              {{ kubuntu_sshd_test.stderr | default('') | trim }}
+              Configuração inválida; revertendo {{ debian_sshd_dst }}.
+              {{ debian_sshd_test.stderr | default('') | trim }}
 
     - name: Descobrir o socket do SSH
       ansible.builtin.stat:
         path: /lib/systemd/system/ssh.socket
-      register: kubuntu_ssh_socket
+      register: debian_ssh_socket
 
     - name: Habilitar o socket do SSH
       ansible.builtin.systemd:
         name: ssh.socket
         enabled: true
-      when: kubuntu_ssh_socket.stat.exists
+      when: debian_ssh_socket.stat.exists

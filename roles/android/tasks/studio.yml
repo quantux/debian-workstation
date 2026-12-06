@@ -2,7 +2,7 @@
 - name: Verificar se o Android Studio já está instalado
   ansible.builtin.stat:
     path: /opt/android-studio/bin/studio.sh
-  register: kubuntu_android_studio
+  register: debian_android_studio
 
 - name: Descobrir o link atual do Android Studio
   ansible.builtin.shell: |
@@ -13,29 +13,29 @@
       | head -1
   args:
     executable: /bin/bash
-  register: kubuntu_android_studio_url
+  register: debian_android_studio_url
   changed_when: false
-  when: kubuntu_force | bool or not kubuntu_android_studio.stat.exists
+  when: debian_force | bool or not debian_android_studio.stat.exists
 
 - name: Falhar se o link do Android Studio não foi encontrado
   ansible.builtin.fail:
     msg: "Falha ao obter o link do Android Studio."
   when:
-    - kubuntu_force | bool or not kubuntu_android_studio.stat.exists
-    - kubuntu_android_studio_url.stdout | trim | length == 0
+    - debian_force | bool or not debian_android_studio.stat.exists
+    - debian_android_studio_url.stdout | trim | length == 0
 
 - name: Baixar o Android Studio
   ansible.builtin.get_url:
-    url: "{{ kubuntu_android_studio_url.stdout | trim }}"
+    url: "{{ debian_android_studio_url.stdout | trim }}"
     dest: /tmp/android-studio.tar.gz
     mode: "0644"
-  when: kubuntu_force | bool or not kubuntu_android_studio.stat.exists
+  when: debian_force | bool or not debian_android_studio.stat.exists
 
 - name: Remover a instalação anterior do Android Studio
   ansible.builtin.file:
     path: /opt/android-studio
     state: absent
-  when: kubuntu_force | bool or not kubuntu_android_studio.stat.exists
+  when: debian_force | bool or not debian_android_studio.stat.exists
 
 - name: Extrair o Android Studio em /opt
   ansible.builtin.unarchive:
@@ -43,4 +43,4 @@
     dest: /opt
     remote_src: true
     creates: /opt/android-studio/bin/studio.sh
-  when: kubuntu_force | bool or not kubuntu_android_studio.stat.exists
+  when: debian_force | bool or not debian_android_studio.stat.exists

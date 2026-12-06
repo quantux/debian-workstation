@@ -7,12 +7,14 @@
       - default
       - org.qbittorrent.qBittorrent.desktop
       - x-scheme-handler/magnet
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+    XDG_DATA_DIRS: "{{ debian_home }}/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
   changed_when: false
+  failed_when: false
 
 - name: Permitir jogos em tela cheia
   ansible.builtin.lineinfile:

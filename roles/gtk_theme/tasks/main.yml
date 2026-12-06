@@ -11,23 +11,23 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0700"
   loop:
-    - "{{ kubuntu_home }}/.config/gtk-3.0"
-    - "{{ kubuntu_home }}/.config/gtk-4.0"
-    - "{{ kubuntu_home }}/.config/xsettingsd"
+    - "{{ debian_home }}/.config/gtk-3.0"
+    - "{{ debian_home }}/.config/gtk-4.0"
+    - "{{ debian_home }}/.config/xsettingsd"
 
 - name: Definir a lista de arquivos GTK e suas chaves
   ansible.builtin.set_fact:
-    kubuntu_gtk_files:
-      - path: "{{ kubuntu_home }}/.config/gtk-3.0/settings.ini"
+    debian_gtk_files:
+      - path: "{{ debian_home }}/.config/gtk-3.0/settings.ini"
         keys:
           - [gtk-theme-name, Breeze-Dark]
           - [gtk-icon-theme-name, breeze-dark]
           - [gtk-application-prefer-dark-theme, "true"]
-      - path: "{{ kubuntu_home }}/.config/gtk-4.0/settings.ini"
+      - path: "{{ debian_home }}/.config/gtk-4.0/settings.ini"
         keys:
           - [gtk-theme-name, Breeze-Dark]
           - [gtk-icon-theme-name, breeze-dark]
@@ -39,10 +39,10 @@
     line: "[Settings]"
     insertbefore: BOF
     create: true
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0600"
-  loop: "{{ kubuntu_gtk_files | map(attribute='path') | list }}"
+  loop: "{{ debian_gtk_files | map(attribute='path') | list }}"
 
 - name: Definir tema e ícones no GTK3/GTK4
   ansible.builtin.lineinfile:
@@ -50,19 +50,19 @@
     regexp: '^\s*{{ item.1.0 }}\s*='
     line: "{{ item.1.0 }}={{ item.1.1 }}"
     insertafter: '^\[Settings\]'
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0600"
-  loop: "{{ kubuntu_gtk_files | subelements('keys') }}"
+  loop: "{{ debian_gtk_files | subelements('keys') }}"
 
 - name: Definir o tema no GTK2
   ansible.builtin.lineinfile:
-    path: "{{ kubuntu_home }}/.gtkrc-2.0"
+    path: "{{ debian_home }}/.gtkrc-2.0"
     regexp: '^gtk-{{ item.0 }}='
     line: 'gtk-{{ item.0 }}="{{ item.1 }}"'
     create: true
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0600"
   loop:
     - [theme-name, Breeze-Dark]
@@ -70,12 +70,12 @@
 
 - name: Definir o tema no xsettingsd
   ansible.builtin.lineinfile:
-    path: "{{ kubuntu_home }}/.config/xsettingsd/xsettingsd.conf"
+    path: "{{ debian_home }}/.config/xsettingsd/xsettingsd.conf"
     regexp: '^{{ item.0 }} '
     line: '{{ item.0 }} "{{ item.1 }}"'
     create: true
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0600"
   loop:
     - [Net/ThemeName, Breeze-Dark]
@@ -84,22 +84,22 @@
 - name: Aplicar o tema no gsettings/dconf do usuário
   ansible.builtin.command:
     argv: [gsettings, set, org.gnome.desktop.interface, gtk-theme, Breeze-Dark]
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
   changed_when: false
   failed_when: false
 
 - name: Preferir o esquema escuro no gsettings/dconf
   ansible.builtin.command:
     argv: [gsettings, set, org.gnome.desktop.interface, color-scheme, prefer-dark]
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
   changed_when: false
   failed_when: false
 
@@ -123,19 +123,19 @@
     group: root
     mode: "0600"
   loop:
-    - { src: "{{ kubuntu_home }}/.config/gtk-3.0/settings.ini", dest: /root/.config/gtk-3.0/settings.ini }
-    - { src: "{{ kubuntu_home }}/.config/gtk-4.0/settings.ini", dest: /root/.config/gtk-4.0/settings.ini }
-    - { src: "{{ kubuntu_home }}/.gtkrc-2.0", dest: /root/.gtkrc-2.0 }
+    - { src: "{{ debian_home }}/.config/gtk-3.0/settings.ini", dest: /root/.config/gtk-3.0/settings.ini }
+    - { src: "{{ debian_home }}/.config/gtk-4.0/settings.ini", dest: /root/.config/gtk-4.0/settings.ini }
+    - { src: "{{ debian_home }}/.gtkrc-2.0", dest: /root/.gtkrc-2.0 }
 - name: Recarregar o xsettingsd, se estiver rodando
   ansible.builtin.shell: |
     if pgrep -x xsettingsd >/dev/null 2>&1; then
       pkill -x xsettingsd || true
       sleep 1
       if [ -n "{{ ansible_env.DISPLAY | default('') }}" ]; then
-        sudo -u "{{ kubuntu_user }}" env \
-          HOME="{{ kubuntu_home }}" \
+        sudo -u "{{ debian_user }}" env \
+          HOME="{{ debian_home }}" \
           DISPLAY="{{ ansible_env.DISPLAY | default('') }}" \
-          XDG_RUNTIME_DIR="/run/user/{{ kubuntu_uid }}" \
+          XDG_RUNTIME_DIR="/run/user/{{ debian_uid }}" \
           setsid -f xsettingsd >/dev/null 2>&1 || true
       fi
     fi

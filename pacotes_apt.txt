@@ -16,7 +16,7 @@ ninja-build
 pkg-config
 libncurses-dev
 libgmp-dev
-libmysqlclient-dev
+libmariadb-dev
 libyaml-dev
 libgtk-3-dev
 liblzma-dev
@@ -58,8 +58,7 @@ nmap
 traceroute
 jq
 python3-setuptools
-ubuntu-restricted-addons
-software-properties-common
+libavcodec-extra
 flatpak
 libxcb-cursor0
 plymouth
@@ -131,4 +130,4 @@ mpv
 vlc
 ddcutil
 aircrack-ng
-
+mokutil

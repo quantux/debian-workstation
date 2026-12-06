@@ -1,0 +1,33 @@
+---
+# Driver mais novo do repositório CUDA da NVIDIA (Debian 13).
+# O CUDA Toolkit 13.5 acompanha o repo; não instalar o nvidia-cuda-toolkit do
+# Debian junto para evitar mistura de versões.
+- name: Baixar o cuda-keyring da NVIDIA
+  ansible.builtin.get_url:
+    url: "{{ debian_nvidia_repo_url }}/cuda-keyring_1.1-1_all.deb"
+    dest: /tmp/cuda-keyring.deb
+    mode: "0644"
+
+- name: Instalar o cuda-keyring da NVIDIA
+  ansible.builtin.apt:
+    deb: /tmp/cuda-keyring.deb
+
+- name: Atualizar o índice do apt (NVIDIA)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+
+- name: Instalar o driver NVIDIA e o CUDA Toolkit do repositório NVIDIA
+  ansible.builtin.apt:
+    name:
+      - "nvidia-driver={{ debian_nvidia_repo_driver_version }}"
+      - "nvidia-open={{ debian_nvidia_repo_driver_version }}"
+      - "{{ debian_nvidia_repo_cuda_package }}"
+    state: present
+
+- name: Avisar sobre o pinning do driver NVIDIA
+  ansible.builtin.debug:
+    msg: >-
+      ℹ️  Driver {{ debian_nvidia_repo_driver_version }} instalado do repositório
+      NVIDIA. Para fixar a versão nos upgrades, use nvidia-driver-pinning-* ou
+      apt-mark hold.

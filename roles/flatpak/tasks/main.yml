@@ -14,17 +14,17 @@
       - --if-not-exists
       - flathub
       - https://dl.flathub.org/repo/flathub.flatpakrepo
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
-  register: kubuntu_flathub
-  changed_when: "'already exists' not in (kubuntu_flathub.stdout ~ kubuntu_flathub.stderr)"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+  register: debian_flathub
+  changed_when: "'already exists' not in (debian_flathub.stdout ~ debian_flathub.stderr)"
 
 - name: Ler a lista de apps flatpak
   ansible.builtin.set_fact:
-    kubuntu_flatpak_apps: >-
+    debian_flatpak_apps: >-
       {{ lookup('file', playbook_dir + '/pacotes_flatpak.txt').splitlines()
          | map('trim') | reject('equalto', '') | reject('match', '^#') | list }}
 
@@ -38,20 +38,20 @@
       - --noninteractive
       - flathub
       - "{{ item }}"
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
-  loop: "{{ kubuntu_flatpak_apps }}"
-  register: kubuntu_flatpak_install
-  changed_when: "'already installed' not in (kubuntu_flatpak_install.stdout ~ kubuntu_flatpak_install.stderr)"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+  loop: "{{ debian_flatpak_apps }}"
+  register: debian_flatpak_install
+  changed_when: "'already installed' not in (debian_flatpak_install.stdout ~ debian_flatpak_install.stderr)"
   failed_when: false
 
 - name: Agrupar os apps flatpak que falharam
   ansible.builtin.set_fact:
-    kubuntu_flatpak_failed: >-
-      {{ kubuntu_flatpak_install.results | selectattr('rc', 'ne', 0)
+    debian_flatpak_failed: >-
+      {{ debian_flatpak_install.results | selectattr('rc', 'ne', 0)
          | map(attribute='item') | list }}
 
 - name: Repetir a instalação dos apps flatpak que falharam
@@ -64,52 +64,52 @@
       - --noninteractive
       - flathub
       - "{{ item }}"
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
-  loop: "{{ kubuntu_flatpak_failed }}"
-  register: kubuntu_flatpak_retry
-  changed_when: "'already installed' not in (kubuntu_flatpak_retry.stdout ~ kubuntu_flatpak_retry.stderr)"
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+  loop: "{{ debian_flatpak_failed }}"
+  register: debian_flatpak_retry
+  changed_when: "'already installed' not in (debian_flatpak_retry.stdout ~ debian_flatpak_retry.stderr)"
   failed_when: false
-  when: kubuntu_flatpak_failed | length > 0
+  when: debian_flatpak_failed | length > 0
 
 - name: Recalcular os apps flatpak que ainda falharam
   ansible.builtin.set_fact:
-    kubuntu_flatpak_failed_final: >-
-      {{ kubuntu_flatpak_retry.results | selectattr('rc', 'ne', 0)
+    debian_flatpak_failed_final: >-
+      {{ debian_flatpak_retry.results | selectattr('rc', 'ne', 0)
          | map(attribute='item') | list }}
-  when: kubuntu_flatpak_failed | length > 0
+  when: debian_flatpak_failed | length > 0
 
 - name: Avisar sobre apps flatpak que continuam falhando
   ansible.builtin.debug:
     msg: >-
-      ⚠️  {{ (kubuntu_flatpak_failed_final | default([])) | length }} app(s)
-      flatpak não instalado(s): {{ (kubuntu_flatpak_failed_final | default([])) | join(', ') }}
-  when: (kubuntu_flatpak_failed_final | default([])) | length > 0
+      ⚠️  {{ (debian_flatpak_failed_final | default([])) | length }} app(s)
+      flatpak não instalado(s): {{ (debian_flatpak_failed_final | default([])) | join(', ') }}
+  when: (debian_flatpak_failed_final | default([])) | length > 0
 
 - name: Falhar em apps flatpak somente se configurado
   ansible.builtin.fail:
     msg: >-
-      Falha em {{ (kubuntu_flatpak_failed_final | default([])) | length }}
-      app(s) flatpak: {{ (kubuntu_flatpak_failed_final | default([])) | join(', ') }}
+      Falha em {{ (debian_flatpak_failed_final | default([])) | length }}
+      app(s) flatpak: {{ (debian_flatpak_failed_final | default([])) | join(', ') }}
   when:
-    - kubuntu_flatpak_fail_on_error | default(false) | bool
-    - (kubuntu_flatpak_failed_final | default([])) | length > 0
+    - debian_flatpak_fail_on_error | default(false) | bool
+    - (debian_flatpak_failed_final | default([])) | length > 0
 
 - name: Atualizar os apps flatpak
   ansible.builtin.command:
     argv: [flatpak, --user, update, -y]
-  become_user: "{{ kubuntu_user }}"
+  become_user: "{{ debian_user }}"
   environment:
-    HOME: "{{ kubuntu_home }}"
-    XDG_RUNTIME_DIR: "/run/user/{{ kubuntu_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ kubuntu_uid }}/bus"
-  register: kubuntu_flatpak_update
+    HOME: "{{ debian_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ debian_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ debian_uid }}/bus"
+  register: debian_flatpak_update
   changed_when: >-
-    'Nothing to do' not in (kubuntu_flatpak_update.stdout ~ kubuntu_flatpak_update.stderr)
-    and 'Nada a fazer' not in (kubuntu_flatpak_update.stdout ~ kubuntu_flatpak_update.stderr)
+    'Nothing to do' not in (debian_flatpak_update.stdout ~ debian_flatpak_update.stderr)
+    and 'Nada a fazer' not in (debian_flatpak_update.stdout ~ debian_flatpak_update.stderr)
   failed_when: false
 
 # Sessões gráficas iniciadas pelo SDDM não leem /etc/profile.d/flatpak.sh,
@@ -117,17 +117,17 @@
 # Plasma. O Plasma lê ~/.config/plasma-workspace/env/*.sh no login.
 - name: Criar o diretório de ambiente do Plasma
   ansible.builtin.file:
-    path: "{{ kubuntu_home }}/.config/plasma-workspace/env"
+    path: "{{ debian_home }}/.config/plasma-workspace/env"
     state: directory
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0755"
 
 - name: Integrar os apps Flatpak ao menu do Plasma
   ansible.builtin.copy:
-    dest: "{{ kubuntu_home }}/.config/plasma-workspace/env/flatpak.sh"
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    dest: "{{ debian_home }}/.config/plasma-workspace/env/flatpak.sh"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     mode: "0755"
     content: |
       # Adiciona a instalação Flatpak do usuário ao XDG_DATA_DIRS para que os apps
@@ -142,8 +142,8 @@
 
 - name: Ajustar o dono do diretório plasma-workspace
   ansible.builtin.file:
-    path: "{{ kubuntu_home }}/.config/plasma-workspace"
+    path: "{{ debian_home }}/.config/plasma-workspace"
     state: directory
-    owner: "{{ kubuntu_user }}"
-    group: "{{ kubuntu_user }}"
+    owner: "{{ debian_user }}"
+    group: "{{ debian_user }}"
     recurse: true

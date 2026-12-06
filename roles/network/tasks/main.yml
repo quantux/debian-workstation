@@ -16,7 +16,7 @@
 
 - name: Verificar se o módulo mt7921e existe
   ansible.builtin.command: modinfo mt7921e
-  register: kubuntu_mt7921_modinfo
+  register: debian_mt7921_modinfo
   changed_when: false
   failed_when: false
 
@@ -26,7 +26,7 @@
     mode: "0644"
     content: |
       options mt7921e disable_aspm=1
-  when: kubuntu_mt7921_modinfo.rc == 0
+  when: debian_mt7921_modinfo.rc == 0
 
 - name: Fixar a política global de ASPM em performance no GRUB
   ansible.builtin.replace:
@@ -34,11 +34,11 @@
     regexp: "^(GRUB_CMDLINE_LINUX_DEFAULT='(?!.*pcie_aspm\\.policy=performance).*)'"
     replace: "\\1 pcie_aspm.policy=performance'"
     backup: true
-  register: kubuntu_grub_aspm
+  register: debian_grub_aspm
 
 - name: Regenerar o GRUB
   ansible.builtin.command: update-grub
-  when: kubuntu_grub_aspm.changed | bool
+  when: debian_grub_aspm.changed | bool
 
 - name: Avisar quando o GRUB não pôde ser editado
   ansible.builtin.debug:
@@ -46,7 +46,7 @@
       ⚠️  pcie_aspm.policy=performance já estava presente ou o
       GRUB_CMDLINE_LINUX_DEFAULT não usa aspas simples; se faltar, ajuste:
       GRUB_CMDLINE_LINUX_DEFAULT="... pcie_aspm.policy=performance" && update-grub
-  when: not kubuntu_grub_aspm.changed | bool
+  when: not debian_grub_aspm.changed | bool
 
 - name: Instalar o dispatcher que desliga o bgscan
   ansible.builtin.copy:

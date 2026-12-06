@@ -1,12 +1,12 @@
 ---
 - name: Verificar se o nft está disponível
   ansible.builtin.shell: command -v nft
-  register: kubuntu_nft
+  register: debian_nft
   changed_when: false
   failed_when: false
 
 - name: Configurar a guarda do RustDesk
-  when: kubuntu_nft.rc == 0
+  when: debian_nft.rc == 0
   block:
     - name: Garantir o diretório de regras nftables
       ansible.builtin.file:
@@ -28,7 +28,7 @@
               type filter hook input priority -10; policy accept;
               tcp dport 21118 iifname "tailscale0" accept
               tcp dport 21118 iifname "lo" accept
-              tcp dport 21118 ip saddr {{ kubuntu_rustdesk_lan }} accept
+              tcp dport 21118 ip saddr {{ debian_rustdesk_lan }} accept
               tcp dport 21118 ip saddr 100.64.0.0/10 accept
               tcp dport 21118 drop
             }
@@ -66,19 +66,19 @@
 
     - name: Mostrar a tabela nftables aplicada
       ansible.builtin.command: nft list table inet rustdesk_guard
-      register: kubuntu_nft_table
+      register: debian_nft_table
       changed_when: false
       failed_when: false
 
     - name: Exibir a regra aplicada
       ansible.builtin.debug:
-        msg: "{{ kubuntu_nft_table.stdout_lines | default([]) }}"
+        msg: "{{ debian_nft_table.stdout_lines | default([]) }}"
 
     - name: Avisar sobre a restrição
       ansible.builtin.debug:
-        msg: "ℹ️  21118 agora só na LAN {{ kubuntu_rustdesk_lan }}, tailscale0 e lo; fora bloqueado."
+        msg: "ℹ️  21118 agora só na LAN {{ debian_rustdesk_lan }}, tailscale0 e lo; fora bloqueado."
 
 - name: Avisar quando o nft não está disponível
   ansible.builtin.debug:
     msg: "⚠️  nft não encontrado; guarda do RustDesk não instalada."
-  when: kubuntu_nft.rc != 0
+  when: debian_nft.rc != 0

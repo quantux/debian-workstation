@@ -3,10 +3,10 @@
 #
 # Uso:
 #   ansible-playbook backup.yml
-#   ansible-playbook backup.yml -e kubuntu_backup_yes=true   # sem avisos
+#   ansible-playbook backup.yml -e debian_backup_yes=true   # sem avisos
 #
-# O repositório precisa estar disponível em kubuntu_restic_repo.
-- name: Kubuntu backup (restic)
+# O repositório precisa estar disponível em debian_restic_repo.
+- name: Debian backup (restic)
   hosts: localhost
   become: true
   gather_facts: true
@@ -15,7 +15,7 @@
     PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
   vars_prompt:
-    - name: kubuntu_restic_password
+    - name: debian_restic_password
       prompt: "Senha do repositório restic (vazio = usar RESTIC_PASSWORD_FILE/COMMAND)"
       default: ""
       private: true

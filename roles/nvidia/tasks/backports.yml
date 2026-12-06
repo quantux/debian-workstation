@@ -1,0 +1,41 @@
+---
+# Driver/kernel dos backports do Debian. Hoje o backports do trixie tem o
+# mesmo 550.163.01 do stable (rebuild bpo); versões futuras podem ser mais novas.
+- name: Adicionar o repositório trixie-backports
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/debian-backports.list
+    mode: "0644"
+    content: |
+      deb http://deb.debian.org/debian {{ debian_nvidia_backports_suite }} main contrib non-free non-free-firmware
+
+- name: Atualizar o índice do apt (backports)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+
+- name: Instalar o driver NVIDIA e o kernel DKMS dos backports
+  ansible.builtin.apt:
+    name:
+      - nvidia-driver
+      - nvidia-kernel-dkms
+    default_release: "{{ debian_nvidia_backports_suite }}"
+    state: present
+
+- name: Instalar o CUDA Toolkit do Debian
+  ansible.builtin.apt:
+    name: nvidia-cuda-toolkit
+    state: present
+
+- name: Instalar o kernel dos backports
+  ansible.builtin.apt:
+    name:
+      - linux-image-amd64
+      - linux-headers-amd64
+    default_release: "{{ debian_nvidia_backports_suite }}"
+    state: present
+  when: debian_nvidia_backports_kernel | default(false) | bool
+
+- name: Avisar que o kernel dos backports exige reinício
+  ansible.builtin.debug:
+    msg: "ℹ️  Kernel dos backports instalado; reinicie para usá-lo."
+  when: debian_nvidia_backports_kernel | default(false) | bool

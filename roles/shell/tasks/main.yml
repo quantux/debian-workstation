@@ -3,15 +3,15 @@
 - name: Verificar o zsh instalado
   ansible.builtin.stat:
     path: /usr/bin/zsh
-  register: kubuntu_zsh
+  register: debian_zsh
 
 - name: Definir o zsh como shell padrão
   ansible.builtin.user:
-    name: "{{ kubuntu_user }}"
+    name: "{{ debian_user }}"
     shell: /usr/bin/zsh
-  when: kubuntu_zsh.stat.exists
+  when: debian_zsh.stat.exists
 
 - name: Avisar quando o zsh não está instalado
   ansible.builtin.debug:
     msg: "⚠️  /usr/bin/zsh não encontrado; shell não alterado."
-  when: not kubuntu_zsh.stat.exists
+  when: not debian_zsh.stat.exists

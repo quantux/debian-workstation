@@ -1,5 +1,5 @@
 ---
-# Restauração pós-instalação do Kubuntu (KDE Plasma) em Ansible.
+# Restauração pós-instalação do Debian (KDE Plasma) em Ansible.
 #
 # Uso:
 #   ansible-playbook site.yml                 # pergunta sobre o restore restic
@@ -9,7 +9,7 @@
 # O playbook é idempotente: módulos Ansible só alteram o que estiver diferente.
 # Diferente do recover.sh antigo, uma falha interrompe o play (use --start-at-task
 # ou --tags para retomar).
-- name: Kubuntu post-install
+- name: Debian post-install
   hosts: localhost
   become: true
   gather_facts: true
@@ -19,17 +19,21 @@
     DEBIAN_FRONTEND: noninteractive
 
   vars_prompt:
-    - name: kubuntu_restore_prompt
+    - name: debian_restore_prompt
       prompt: "Restaurar os dados do restic antes de instalar os pacotes? [s/N]"
       default: "n"
       private: false
-    - name: kubuntu_restic_password
+    - name: debian_restic_password
       prompt: "Senha do repositório restic (vazio = usar RESTIC_PASSWORD_FILE/COMMAND)"
       default: ""
       private: true
+    - name: debian_nvidia_flavor
+      prompt: "Driver NVIDIA: stable (550), backports ou nvidia-repo (595)?"
+      default: "stable"
+      private: false
 
   vars:
-    kubuntu_restore: "{{ kubuntu_restore_prompt | lower in ['s', 'sim', 'y', 'yes', 'true', '1'] }}"
+    debian_restore: "{{ debian_restore_prompt | lower in ['s', 'sim', 'y', 'yes', 'true', '1'] }}"
 
   pre_tasks:
     - name: Descobrir o usuário e o ambiente
@@ -44,18 +48,26 @@
         tasks_from: environment
       tags: [always]
 
+    - name: Garantir o usuário no grupo sudo (Debian)
+      ansible.builtin.user:
+        name: "{{ debian_user }}"
+        groups: sudo
+        append: true
+      when:
+        - debian_os == 'debian'
+        - debian_grant_sudo | default(true) | bool
+      tags: [always]
+
     - name: Verificar o repositório restic antes de qualquer etapa
       ansible.builtin.import_role:
         name: restore
         tasks_from: preflight
-      when: kubuntu_restore | bool
+      when: debian_restore | bool
       tags: [restore]
 
   roles:
     - role: restore
       tags: [restore]
-    - role: snap
-      tags: [snap]
     - role: apt_base
       tags: [apt, base]
     - role: apt_packages

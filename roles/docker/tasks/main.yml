@@ -22,7 +22,7 @@
 
 - name: Baixar a chave GPG do Docker
   ansible.builtin.get_url:
-    url: https://download.docker.com/linux/ubuntu/gpg
+    url: https://download.docker.com/linux/{{ debian_docker_distro }}/gpg
     dest: /etc/apt/keyrings/docker.asc
     mode: "0644"
 
@@ -31,7 +31,7 @@
     dest: /etc/apt/sources.list.d/docker.list
     mode: "0644"
     content: |
-      deb [arch={{ kubuntu_dpkg_arch }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ kubuntu_codename }} stable
+      deb [arch={{ debian_dpkg_arch }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/{{ debian_docker_distro }} {{ debian_codename }} stable
 
 - name: Atualizar o índice do apt
   ansible.builtin.apt:
@@ -56,38 +56,38 @@
     done
   args:
     executable: /bin/bash
-  register: kubuntu_existing_groups
+  register: debian_existing_groups
   changed_when: false
 
 - name: Adicionar o usuário aos grupos existentes
   ansible.builtin.user:
-    name: "{{ kubuntu_user }}"
-    groups: "{{ kubuntu_existing_groups.stdout_lines }}"
+    name: "{{ debian_user }}"
+    groups: "{{ debian_existing_groups.stdout_lines }}"
     append: true
-  when: kubuntu_existing_groups.stdout_lines | length > 0
+  when: debian_existing_groups.stdout_lines | length > 0
 
 - name: Verificar o compose dos containers
   ansible.builtin.stat:
-    path: "{{ kubuntu_docker_compose }}"
-  register: kubuntu_compose_stat
+    path: "{{ debian_docker_compose }}"
+  register: debian_compose_stat
 
 - name: Verificar se o driver NVIDIA está carregado
   ansible.builtin.command: nvidia-smi
-  register: kubuntu_nvidia_smi
+  register: debian_nvidia_smi
   changed_when: false
   failed_when: false
-  when: kubuntu_compose_stat.stat.exists
+  when: debian_compose_stat.stat.exists
 
 - name: Subir os containers com GPU
   ansible.builtin.command:
-    argv: "{{ ['docker', 'compose', '-f', kubuntu_docker_compose, 'up', '-d'] + kubuntu_docker_services }}"
-  register: kubuntu_compose_up
+    argv: "{{ ['docker', 'compose', '-f', debian_docker_compose, 'up', '-d'] + debian_docker_services }}"
+  register: debian_compose_up
   changed_when: >-
-    'Started' in kubuntu_compose_up.stdout or 'Created' in kubuntu_compose_up.stdout
-    or 'Recreated' in kubuntu_compose_up.stdout
+    'Started' in debian_compose_up.stdout or 'Created' in debian_compose_up.stdout
+    or 'Recreated' in debian_compose_up.stdout
   when:
-    - kubuntu_compose_stat.stat.exists
-    - kubuntu_nvidia_smi.rc | default(1) == 0
+    - debian_compose_stat.stat.exists
+    - debian_nvidia_smi.rc | default(1) == 0
 
 - name: Criar o override sem reserva de GPU
   ansible.builtin.copy:
@@ -101,21 +101,21 @@
               reservations:
                 devices: !reset []
   when:
-    - kubuntu_compose_stat.stat.exists
-    - kubuntu_nvidia_smi.rc | default(1) != 0
+    - debian_compose_stat.stat.exists
+    - debian_nvidia_smi.rc | default(1) != 0
 
 - name: Subir os containers sem GPU (ollama em CPU)
   ansible.builtin.command:
-    argv: "{{ ['docker', 'compose', '-f', kubuntu_docker_compose, '-f', '/tmp/docker-compose.no-gpu.yml', 'up', '-d'] + kubuntu_docker_services }}"
-  register: kubuntu_compose_up_cpu
+    argv: "{{ ['docker', 'compose', '-f', debian_docker_compose, '-f', '/tmp/docker-compose.no-gpu.yml', 'up', '-d'] + debian_docker_services }}"
+  register: debian_compose_up_cpu
   changed_when: >-
-    'Started' in kubuntu_compose_up_cpu.stdout or 'Created' in kubuntu_compose_up_cpu.stdout
-    or 'Recreated' in kubuntu_compose_up_cpu.stdout
+    'Started' in debian_compose_up_cpu.stdout or 'Created' in debian_compose_up_cpu.stdout
+    or 'Recreated' in debian_compose_up_cpu.stdout
   when:
-    - kubuntu_compose_stat.stat.exists
-    - kubuntu_nvidia_smi.rc | default(1) != 0
+    - debian_compose_stat.stat.exists
+    - debian_nvidia_smi.rc | default(1) != 0
 
 - name: Avisar quando o compose não foi restaurado
   ansible.builtin.debug:
-    msg: "⚠️  {{ kubuntu_docker_compose }} não encontrado após o restore; pulando a subida dos containers."
-  when: not kubuntu_compose_stat.stat.exists
+    msg: "⚠️  {{ debian_docker_compose }} não encontrado após o restore; pulando a subida dos containers."
+  when: not debian_compose_stat.stat.exists

@@ -1,19 +1,61 @@
 ---
-# Etapa 02 - Base do sistema: arquitetura 32 bits e atualização.
+# Etapa 02 - Base do sistema: arquitetura 32 bits, componentes Debian e update.
 - name: Ler as arquiteturas estrangeiras já habilitadas
   ansible.builtin.command: dpkg --print-foreign-architectures
-  register: kubuntu_foreign_archs
+  register: debian_foreign_archs
   changed_when: false
   failed_when: false
 
 - name: Habilitar pacotes de 32 bits (i386)
   ansible.builtin.command: dpkg --add-architecture i386
-  when: "'i386' not in kubuntu_foreign_archs.stdout_lines"
+  when: "'i386' not in debian_foreign_archs.stdout_lines"
+
+# O DVD/ISO pode estar configurado como fonte; em uma máquina instalada ele
+# costuma falhar. Remove apenas a linha de CD-ROM.
+- name: Verificar o sources.list tradicional
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list
+  register: debian_sources_list
+  when: debian_os == 'debian'
+
+- name: Remover repositório de CD-ROM (Debian)
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list
+    regexp: '(?m)^deb cdrom:.*\n?'
+    replace: ''
+  when:
+    - debian_os == 'debian'
+    - debian_sources_list.stat.exists | default(false)
+
+- name: Verificar fontes deb822 do Debian
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/debian.sources
+  register: debian_sources_deb822
+  when: debian_os == 'debian'
+
+- name: Habilitar contrib/non-free nas fontes deb822
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/debian.sources
+    regexp: '^Components:.*$'
+    replace: 'Components: main contrib non-free non-free-firmware'
+  when:
+    - debian_os == 'debian'
+    - debian_sources_deb822.stat.exists | default(false)
+
+- name: Habilitar contrib/non-free no sources.list tradicional
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list
+    regexp: '^(deb(?:-src)?\s+(?:\[[^]]*\]\s+)?\S+\s+\S+\s+main)(?:\s+.*)?$'
+    replace: '\1 contrib non-free non-free-firmware'
+  when:
+    - debian_os == 'debian'
+    - debian_sources_list.stat.exists | default(false)
+    - not (debian_sources_deb822.stat.exists | default(false))
 
 - name: Atualizar os repositórios
   ansible.builtin.apt:
     update_cache: true
-    cache_valid_time: 3600
+    cache_valid_time: 0
 
 - name: Atualizar os pacotes instalados
   ansible.builtin.apt:

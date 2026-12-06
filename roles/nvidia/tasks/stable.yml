@@ -1,0 +1,15 @@
+---
+# Driver empacotado pelo Debian stable + CUDA do Debian.
+- name: Instalar o driver NVIDIA e o kernel DKMS (Debian stable)
+  ansible.builtin.apt:
+    name:
+      - nvidia-driver
+      - nvidia-kernel-dkms
+    state: present
+  when: debian_os == 'debian'
+
+- name: Instalar o CUDA Toolkit do Debian
+  ansible.builtin.apt:
+    name: nvidia-cuda-toolkit
+    state: present
+  when: debian_os == 'debian'

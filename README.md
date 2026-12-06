@@ -1,20 +1,23 @@
-# kubuntu-workstation
+# debian-workstation
 
-Restauração pós-instalação do **Kubuntu (KDE Plasma)** em **Ansible**.
+Provisionamento pós-instalação e backup/restore de uma estação
+**Debian 13 (trixie) com KDE Plasma**, em **Ansible**.
 
-> Originalmente scripts Bash (`recover.sh` + `steps/`) para Linux Mint, depois
-> adaptados ao Kubuntu. A restauração foi convertida para playbooks/roles
-> Ansible, preservando o comportamento de cada etapa. O backup continua
-> disponível nos scripts (`backup.sh`) e também em `backup.yml`.
+> Derivado do projeto `kubuntu-workstation`. O playbook instala/configura a
+> estação, faz backup com restic e restaura o snapshot quando solicitado.
 
 ## Requisitos
 
-- Kubuntu com `sudo` e Python 3.
+- Debian 13 (trixie) com KDE Plasma, Python 3 e acesso root (`sudo` ou `su`).
 - Ansible (`ansible-core`), versão 2.16 ou superior:
   ```bash
-  sudo apt-get install -y ansible git
+  sudo apt-get install -y ansible-core git
   ```
 - Repositório restic montado/disponível **somente** se for restaurar o backup.
+
+A role `apt_base` habilita os componentes `contrib`/`non-free` do Debian
+(necessários para codecs, VirtualBox, Steam e NVIDIA) e remove a fonte de
+CD-ROM, que costuma falhar em máquina instalada.
 
 ## Estrutura
 
@@ -36,10 +39,10 @@ backup.sh                backup restic em Bash (mantido)
 
 O `run.sh` é o jeito recomendado: ele se reexecuta com sudo, preserva o
 ambiente, instala o Ansible se faltar e grava logs em
-`/var/log/kubuntu-workstation/`.
+`/var/log/debian-workstation/`.
 
 ```bash
-cd ~/workspace/kubuntu-workstation
+cd ~/workspace/debian-workstation
 
 # Restauração completa (pergunta sobre o restore restic)
 ./run.sh
@@ -74,21 +77,22 @@ ansible-playbook site.yml -K --tags docker
 ```
 
 > **Por que sudo?** O playbook usa `become: true` para administrar o sistema.
-> O `run.sh` cuida disso automaticamente; ao chamar `ansible-playbook` direto,
-> use `-K` ou rode como root.
+> O `run.sh` tenta `sudo` e, se o usuário não estiver no sudoers, cai para
+> `su` (senha de root). O playbook também adiciona o usuário ao grupo `sudo`
+> (`debian_grant_sudo: true`); é preciso relogar para o grupo valer na sessão.
 
 Para pular as perguntas em automação, já que `vars_prompt` não aceita resposta
 por pipe:
 
 ```bash
-KUBUNTU_RESTORE=n ./run.sh
+DEBIAN_RESTORE=n ./run.sh
 # equivale a:
 ansible-playbook site.yml \
-  -e kubuntu_restore_prompt=n -e kubuntu_restic_password=
+  -e debian_restore_prompt=n -e debian_restic_password=
 ```
 
-Variáveis aceitas pelo `run.sh`: `KUBUNTU_RESTORE=s|n`, `KUBUNTU_TAGS`,
-`KUBUNTU_FORCE=1`, `KUBUNTU_LOG_DIR` e as variáveis de senha do restic
+Variáveis aceitas pelo `run.sh`: `DEBIAN_RESTORE=s|n`, `DEBIAN_TAGS`,
+`DEBIAN_FORCE=1`, `DEBIAN_LOG_DIR` e as variáveis de senha do restic
 (`RESTIC_PASSWORD`, `RESTIC_PASSWORD_FILE`, `RESTIC_PASSWORD_COMMAND`).
 
 ## Restore restic
@@ -108,9 +112,9 @@ precisa ser mountpoint.
 
 O restore **preserva o checkout atual do repositório** por padrão: a role
 `restore` exclui `playbook_dir` e `playbook_dir/*` do restic, então o
-`kubuntu-workstation` (inclusive `.git` e arquivos não commitados) não é
+`debian-workstation` (inclusive `.git` e arquivos não commitados) não é
 sobrescrito pelo snapshot. Isso é controlado por
-`kubuntu_restore_keep_repo: true` em `group_vars/all.yml`; defina `false` se
+`debian_restore_keep_repo: true` em `group_vars/all.yml`; defina `false` se
 quiser restaurar também a cópia do repositório que estiver no snapshot.
 
 A senha também pode vir do ambiente, sem prompt:
@@ -119,15 +123,15 @@ A senha também pode vir do ambiente, sem prompt:
 RESTIC_PASSWORD_FILE=~/.restic-pass ./run.sh
 # equivale a:
 RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook site.yml \
-  -e kubuntu_restore_prompt=s
+  -e debian_restore_prompt=s
 ```
 
 O caminho do repositório e a tag ficam em `group_vars/all.yml`
-(`kubuntu_restic_repo`, `kubuntu_restic_tag`) e podem ser sobrescritos com
+(`debian_restic_repo`, `debian_restic_tag`) e podem ser sobrescritos com
 `-e`, por exemplo:
 
 ```bash
-./run.sh -e kubuntu_restic_repo=/outro/repo
+./run.sh -e debian_restic_repo=/outro/repo
 ```
 
 O caminho só precisa existir e ser um repositório restic válido; não exige
@@ -149,7 +153,7 @@ instalação/download e comandos interativos podem aparecer como `skipped`.
 
 > Apps Flatpak que falharem são tentados de novo uma vez. Se continuarem
 > falhando, o playbook apenas avisa e segue; use
-> `-e kubuntu_flatpak_fail_on_error=true` para abortar nesse caso.
+> `-e debian_flatpak_fail_on_error=true` para abortar nesse caso.
 
 > O diretório `~/.postinstall` era o estado do antigo `recover.sh` (marcadores
 > de etapas e logs). **O Ansible não o utiliza** — a idempotência vem dos
@@ -161,12 +165,55 @@ instalação/download e comandos interativos podem aparecer como `skipped`.
 > sudo rm -rf ~/.postinstall
 > ```
 
+## Ajustes específicos do Debian
+
+- `apt_base` remove a fonte `deb cdrom:` e habilita `contrib`, `non-free` e
+  `non-free-firmware`.
+- `docker` usa o repositório `download.docker.com/linux/debian` com o codename
+  Debian (`trixie`).
+- `virtualbox` usa o repositório Oracle para `debian` e instala os headers do
+  kernel em execução antes do pacote (DKMS).
+- `nvidia` (quando há GPU): instala `nvidia-driver`,
+  `nvidia-kernel-dkms` e `firmware-misc-nonfree` do `non-free`, mais CUDA e o
+  container toolkit; exige reinício. Com Secure Boot ativo é preciso inscrever
+  a chave MOK.
+- `run.sh` remove a fonte de CD-ROM antes de instalar o Ansible e usa `su` como
+  fallback quando o usuário não está no sudoers.
+- O playbook adiciona o usuário ao grupo `sudo` (`debian_grant_sudo: true`).
+
+## Driver NVIDIA (Debian)
+
+A variável `debian_nvidia_flavor` escolhe o driver quando há GPU:
+
+| Valor | Driver | Observação |
+|---|---|---|
+| `stable` (padrão) | `nvidia-driver` do Debian (550.x) | máxima estabilidade |
+| `backports` | `nvidia-driver` do `trixie-backports` | hoje ainda 550.x (rebuild); pode instalar kernel dos backports com `debian_nvidia_backports_kernel=true` |
+| `nvidia-repo` | `nvidia-driver` do repositório CUDA da NVIDIA (595.112.07) + CUDA 13.5 | mais novo, roda no kernel stable 6.12 |
+
+O `site.yml` **pergunta** o modo ao rodar `./run.sh`. Para automação:
+
+```bash
+DEBIAN_NVIDIA_FLAVOR=nvidia-repo ./run.sh
+# ou
+./run.sh -e debian_nvidia_flavor=nvidia-repo
+```
+
+O driver novo não exige kernel novo: o 595.112.07 suporta o kernel 6.12 do
+Debian stable. O kernel dos backports é opcional. Se usar Secure Boot, inscreva
+a chave MOK; senão o módulo não carrega.
+
+**Wayland:** use `nvidia-repo` (595+), não o `stable` 550. O 550 não tem
+*explicit sync*; o 595 tem, e o Plasma 6.3 do Debian oferece a sessão
+`plasma.desktop` (Wayland). A role grava `options nvidia_drm modeset=1` e
+atualiza o initramfs; reinicie e escolha “Plasma (Wayland)” no SDDM. Confira
+com `echo $XDG_SESSION_TYPE`.
+
 ## Mapa das etapas antigas → roles
 
 | Etapa antiga | Role/tarefa Ansible |
 |---|---|
 | `01_restore` | `restore` |
-| `00_snap` | `snap` |
 | `02_apt_base` | `apt_base` |
 | `03_apt_packages` | `apt_packages` |
 | `04_nvidia` | `nvidia` |
@@ -208,7 +255,7 @@ O backup pode ser feito pelo `run.sh`, pelo `backup.yml` ou pelo script Bash:
 # alternativas
 sudo ./backup.sh
 RESTIC_PASSWORD_FILE=~/.restic-pass ansible-playbook backup.yml \
-  -e kubuntu_restic_password=
+  -e debian_restic_password=
 ```
 
 O `backup.yml`:
@@ -218,7 +265,7 @@ O `backup.yml`:
 - registra o wallpaper do Plasma;
 - para os containers com `docker compose down`;
 - aplica as exclusões dos `.gitignore` de `~/workspace`;
-- executa `restic backup` com as tags `mths` e `kubuntu`;
+- executa `restic backup` com as tags `mths` e `debian`;
 - **sempre** sobe de novo os containers (`stirling-pdf`, `ollama`), mesmo se o
   backup falhar.
 
@@ -227,7 +274,7 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
 `/etc/environment`, `/etc/machine-id` e `/var/lib/tailscale`.
 
 > O `backup.sh` mantém a pergunta interativa quando o Plasma está aberto. O
-> `backup.yml` apenas avisa (use `-e kubuntu_backup_yes=true` para silenciar).
+> `backup.yml` apenas avisa (use `-e debian_backup_yes=true` para silenciar).
 > Ambos verificam se o caminho existe e se é um repositório restic válido
 > (`restic cat config`/próprio backup); não exigem mountpoint.
 
@@ -244,11 +291,11 @@ Caminhos incluídos: a home do usuário e, se existirem, `/etc/xdg`,
   source Wi-Fi do geoclue; fixa `pcie_aspm.policy=performance` e o TLP.
 - `shell`: define o `zsh` como shell padrão.
 - `certificates`: instala o certificado do Caddy (Notesnook) na store do
-  sistema; o caminho está em `group_vars/all.yml` (`kubuntu_caddy_cert`).
+  sistema; o caminho está em `group_vars/all.yml` (`debian_caddy_cert`).
 
 ## Logs e diagnóstico
 
-O `run.sh` grava em `/var/log/kubuntu-workstation/`:
+O `run.sh` grava em `/var/log/debian-workstation/`:
 
 - `run-AAAAMMDD-HHMMSS.log` — saída do wrapper;
 - `ansible-AAAAMMDD-HHMMSS.log` — log completo do Ansible.
@@ -256,12 +303,12 @@ O `run.sh` grava em `/var/log/kubuntu-workstation/`:
 ```bash
 # executar com detalhes e acompanhar o log
 ./run.sh tags docker -vvv
-tail -f /var/log/kubuntu-workstation/ansible-*.log
+tail -f /var/log/debian-workstation/ansible-*.log
 
 # definindo outro diretório de logs
-KUBUNTU_LOG_DIR=/tmp/kubuntu-logs ./run.sh
+DEBIAN_LOG_DIR=/tmp/debian-logs ./run.sh
 ```
 
 Se uma tarefa falhar, corrija o problema e rode de novo. As roles são
 idempotentes; para repetir downloads/instaladores já presentes, use
-`-e kubuntu_force=true`.
+`-e debian_force=true`.

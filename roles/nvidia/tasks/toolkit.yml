@@ -1,0 +1,41 @@
+---
+# NVIDIA Container Toolkit (usado pelo Docker/Ollama).
+- name: Baixar a chave GPG do NVIDIA Container Toolkit
+  ansible.builtin.get_url:
+    url: https://nvidia.github.io/libnvidia-container/gpgkey
+    dest: /tmp/nvidia-container-toolkit.gpgkey
+    mode: "0644"
+
+- name: Converter a chave para o keyring do apt
+  ansible.builtin.command:
+    cmd: gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg /tmp/nvidia-container-toolkit.gpgkey
+    creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+
+- name: Baixar a lista de repositórios do toolkit
+  ansible.builtin.get_url:
+    url: https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
+    dest: /tmp/nvidia-container-toolkit.list
+    mode: "0644"
+
+- name: Apontar a lista para o keyring baixado
+  ansible.builtin.replace:
+    path: /tmp/nvidia-container-toolkit.list
+    regexp: '^deb https://'
+    replace: 'deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://'
+
+- name: Instalar a lista de repositórios do toolkit
+  ansible.builtin.copy:
+    src: /tmp/nvidia-container-toolkit.list
+    dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
+    remote_src: true
+    mode: "0644"
+
+- name: Atualizar o índice do apt (toolkit)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+
+- name: Instalar o NVIDIA Container Toolkit
+  ansible.builtin.apt:
+    name: nvidia-container-toolkit
+    state: present
